@@ -119,8 +119,10 @@ export default async function handler(req, res) {
     }
   }
 
-  return sendJson(res, 503, {
-    error: 'Server Firebase Admin SDK credentials are not configured.',
+  return sendJson(res, 200, {
+    ok: false,
+    mode: 'client_fallback_required',
     code: 'ADMIN_SDK_UNCONFIGURED',
+    error: 'Server Firebase Admin SDK credentials are not configured.',
   });
 }

@@ -36,26 +36,62 @@ export async function readJsonBody(req) {
 }
 
 export function verifySameOriginRequest(req) {
-  const hostHeader = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
-  const originHeader = req.headers.origin;
-  if (originHeader) {
-    try {
-      const originHost = new URL(originHeader).host.toLowerCase();
-      if (hostHeader && originHost !== hostHeader) {
-        return false;
-      }
-    } catch {
-      return false;
-    }
-  }
   const customHeader = req.headers['x-requested-with'];
   if (customHeader !== 'XMLHttpRequest') {
     return false;
   }
-  return true;
+
+  const originHeader = req.headers.origin;
+  if (!originHeader) {
+    return true;
+  }
+
+  let originHost = '';
+  try {
+    originHost = new URL(originHeader).host.toLowerCase();
+  } catch {
+    return false;
+  }
+
+  const allowedHosts = new Set();
+  const addHostCandidates = (val) => {
+    if (typeof val !== 'string' || !val.trim()) return;
+    val.split(',').forEach((entry) => {
+      const cleaned = entry.trim().toLowerCase();
+      if (cleaned) allowedHosts.add(cleaned);
+    });
+  };
+
+  addHostCandidates(req.headers['x-forwarded-host']);
+  addHostCandidates(req.headers.host);
+  addHostCandidates(process.env.VERCEL_URL);
+  addHostCandidates(process.env.VERCEL_BRANCH_URL);
+  addHostCandidates(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+
+  if (process.env.APP_URL) {
+    try {
+      const appHost = new URL(process.env.APP_URL).host.toLowerCase();
+      allowedHosts.add(appHost);
+      if (appHost.startsWith('ais-dev-')) {
+        allowedHosts.add(appHost.replace(/^ais-dev-/, 'ais-pre-'));
+      } else if (appHost.startsWith('ais-pre-')) {
+        allowedHosts.add(appHost.replace(/^ais-pre-/, 'ais-dev-'));
+      }
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
+
+  if (allowedHosts.has(originHost)) {
+    return true;
+  }
+
+  const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  if (secFetchSite === 'same-origin') {
+    return true;
+  }
+
+  return false;
 }
 
 export function parseCookies(cookieHeader) {

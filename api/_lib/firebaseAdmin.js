@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { getApps, getApp, initializeApp, cert, applicationDefault } from 'firebase-admin/app';
+import { getApps, getApp, initializeApp, cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 
@@ -95,10 +95,7 @@ function getFirebaseAdminApp() {
     });
   }
 
-  return initializeApp({
-    credential: applicationDefault(),
-    projectId,
-  });
+  return initializeApp({ projectId });
 }
 
 export function getAdminAuth() {

@@ -108,6 +108,8 @@ export async function logoutAdminFromServer() {
   }
 }
 
+const pendingRegistrationLocks = new Map();
+
 export async function registerStaffWithServer({ fullName, email, password }) {
   const cleanName = String(fullName || '').trim();
   const emailLower = String(email || '').trim().toLowerCase();
@@ -122,36 +124,14 @@ export async function registerStaffWithServer({ fullName, email, password }) {
     throw new Error('Password must be at least 8 characters.');
   }
 
-  const response = await fetch('/api/staff/register', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'XMLHttpRequest',
-    },
-    credentials: 'include',
-    body: JSON.stringify({
-      fullName: cleanName,
-      email: emailLower,
-      password,
-    }),
+  let releaseLock;
+  const lockPromise = new Promise((resolve) => {
+    releaseLock = resolve;
   });
+  pendingRegistrationLocks.set(emailLower, lockPromise);
 
-  const data = await response.json().catch(() => ({}));
-
-  if (response.ok && data.mode === 'server_admin_sdk') {
-    const cred = await signInWithEmailAndPassword(auth, emailLower, password);
-    return { user: cred.user, role: ROLES.STAFF };
-  }
-
-  // Fallback when server service-account credentials are not configured in local preview:
-  // Create Firebase Email/Password user, obtain ID token, verify token via server /api/staff/register,
-  // and persist strictly role: 'staff' under Firestore rules.
-  if (response.status === 503 && data.code === 'ADMIN_SDK_UNCONFIGURED') {
-    const cred = await createUserWithEmailAndPassword(auth, emailLower, password);
-    await updateProfile(cred.user, { displayName: cleanName });
-    const idToken = await cred.user.getIdToken(true);
-
-    const verifyRes = await fetch('/api/staff/register', {
+  try {
+    const response = await fetch('/api/staff/register', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -161,30 +141,79 @@ export async function registerStaffWithServer({ fullName, email, password }) {
       body: JSON.stringify({
         fullName: cleanName,
         email: emailLower,
-        idToken,
+        password,
       }),
     });
-    const verifyData = await verifyRes.json().catch(() => ({}));
-    if (!verifyRes.ok) {
-      throw new Error(verifyData.error || 'Server token verification failed during registration.');
+
+    const data = await response.json().catch(() => ({}));
+
+    if (response.ok && data.mode === 'server_admin_sdk') {
+      const cred = await signInWithEmailAndPassword(auth, emailLower, password);
+      return { user: cred.user, role: ROLES.STAFF };
     }
 
-    await setDoc(doc(db, COLLECTIONS.USERS, cred.user.uid), {
-      uid: cred.user.uid,
-      email: emailLower,
-      displayName: cleanName,
-      role: ROLES.STAFF,
-      isActive: true,
-      staffId: '',
-      photoURL: '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    // Fallback when server service-account credentials are not configured:
+    // Create Firebase Email/Password user, verify ID token via server /api/staff/register,
+    // and atomically persist role: 'staff' while holding pendingRegistrationLocks so
+    // onAuthStateChanged cannot race and write 'Pending'.
+    if (
+      data.mode === 'client_fallback_required' ||
+      data.code === 'ADMIN_SDK_UNCONFIGURED' ||
+      response.status === 503
+    ) {
+      const cred = await createUserWithEmailAndPassword(auth, emailLower, password);
+      try {
+        await updateProfile(cred.user, { displayName: cleanName });
+        const idToken = await cred.user.getIdToken(true);
 
-    return { user: cred.user, role: ROLES.STAFF };
+        const verifyRes = await fetch('/api/staff/register', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            fullName: cleanName,
+            email: emailLower,
+            idToken,
+          }),
+        });
+        const verifyData = await verifyRes.json().catch(() => ({}));
+        if (!verifyRes.ok) {
+          throw new Error(
+            verifyData.error || `Server token verification failed during registration (HTTP ${verifyRes.status}).`
+          );
+        }
+
+        await setDoc(doc(db, COLLECTIONS.USERS, cred.user.uid), {
+          uid: cred.user.uid,
+          email: emailLower,
+          displayName: cleanName,
+          role: ROLES.STAFF,
+          isActive: true,
+          staffId: '',
+          photoURL: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        return { user: cred.user, role: ROLES.STAFF };
+      } catch (err) {
+        try {
+          await cred.user.delete();
+        } catch {
+          // Ignore cleanup failure if re-auth required
+        }
+        throw err;
+      }
+    }
+
+    throw new Error(data.error || `Unable to register staff account (HTTP ${response.status}).`);
+  } finally {
+    if (releaseLock) releaseLock();
+    pendingRegistrationLocks.delete(emailLower);
   }
-
-  throw new Error(data.error || 'Unable to register staff account.');
 }
 
 export async function adminCreateUserAccount(
@@ -329,6 +358,11 @@ export async function ensureUserProfile(firebaseUser) {
   const userRef = doc(db, COLLECTIONS.USERS, firebaseUser.uid);
   const path = `${COLLECTIONS.USERS}/${firebaseUser.uid}`;
   const emailLower = (firebaseUser.email || '').toLowerCase();
+
+  const pendingLock = pendingRegistrationLocks.get(emailLower);
+  if (pendingLock) {
+    await pendingLock;
+  }
 
   try {
     let tokenResult = null;

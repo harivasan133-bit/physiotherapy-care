@@ -35,7 +35,7 @@ export default async function handler(req, res) {
 
   const check = verifyConfiguredAdminPassword(body.password);
   if (!check.configured) {
-    return sendJson(res, 503, {
+    return sendJson(res, 500, {
       error: 'Admin login is not configured on the server. Set ADMIN_PASSWORD in environment variables.',
     });
   }

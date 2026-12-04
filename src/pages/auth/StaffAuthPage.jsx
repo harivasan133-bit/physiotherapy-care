@@ -118,6 +118,10 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
         setErrorMsg(
           'Enable Email/Password authentication in Firebase Console > Authentication > Sign-in method.'
         );
+      } else if (code === 'auth/weak-password') {
+        setErrorMsg('Password is too weak. Choose a stronger password of at least 8 characters.');
+      } else if (code === 'auth/invalid-email') {
+        setErrorMsg('Please enter a valid email address.');
       } else {
         setErrorMsg(err?.message || 'Unable to register staff account.');
       }
