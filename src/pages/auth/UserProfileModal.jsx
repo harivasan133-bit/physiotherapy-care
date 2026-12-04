@@ -166,7 +166,7 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, firebas
                     type="email"
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    placeholder="staff@hospital.org"
+                    placeholder="physiotherapy@gamil.com"
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>

@@ -310,7 +310,7 @@ export default function UserAccessPage({ userProfile, onOpenProfileModal }) {
               required
               value={createForm.email}
               onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-              placeholder="user@hospital.org"
+              placeholder="physiotherapy@gamil.com"
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
             />
           </div>

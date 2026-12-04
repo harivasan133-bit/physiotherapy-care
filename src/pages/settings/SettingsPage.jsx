@@ -11,7 +11,7 @@ export default function SettingsPage({ userProfile, departmentSettings, onSettin
   const [form, setForm] = useState({
     departmentName: departmentSettings?.departmentName || 'Department of Psychotherapy & Behavioral Sciences',
     contactPhone: departmentSettings?.contactPhone || '+91-44-2815-4000',
-    contactEmail: departmentSettings?.contactEmail || 'psychotherapy@hospital.org',
+    contactEmail: departmentSettings?.contactEmail || 'physiotherapy@gamil.com',
     address: departmentSettings?.address || 'Clinical Block B, 3rd Floor, Medical Center Campus',
     defaultAppointmentDuration: departmentSettings?.defaultAppointmentDuration ?? 45,
     defaultConsultationFee: departmentSettings?.defaultConsultationFee ?? 800,

@@ -275,7 +275,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="staff@hospital.org"
+                      placeholder="physiotherapy@gamil.com"
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
                   </div>
@@ -350,7 +350,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="staff@hospital.org"
+                      placeholder="physiotherapy@gamil.com"
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
                   </div>
@@ -423,7 +423,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="staff@hospital.org"
+                      placeholder="physiotherapy@gamil.com"
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
                   </div>

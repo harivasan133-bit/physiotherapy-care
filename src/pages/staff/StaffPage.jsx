@@ -299,7 +299,7 @@ export default function StaffPage({ userProfile, portalMode = 'admin' }) {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="anjali@hospital.org"
+                placeholder="physiotherapy@gamil.com"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
               />
             </div>

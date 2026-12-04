@@ -277,7 +277,7 @@ export async function ensureDefaultSettings(uid) {
         settingId: 'general',
         departmentName: 'Department of Psychotherapy & Behavioral Sciences',
         contactPhone: '+91-44-2815-4000',
-        contactEmail: 'psychotherapy@hospital.org',
+        contactEmail: 'physiotherapy@gamil.com',
         address: 'Clinical Block B, 3rd Floor, Medical Center Campus',
         defaultAppointmentDuration: 45,
         defaultConsultationFee: 800,
