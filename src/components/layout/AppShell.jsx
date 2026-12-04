@@ -24,6 +24,7 @@ import {
   ArrowLeftRight,
 } from 'lucide-react';
 import { hasModuleAccess, isAdminRole } from '../../firebase/collections.js';
+import { buildPortalPath } from '../../utils/portalRoutes.js';
 
 export const ADMIN_NAV_GROUPS = [
   {
@@ -170,11 +171,19 @@ export default function AppShell({
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeRoute === item.key;
+                const itemHref = buildPortalPath({
+                  portal: portalMode,
+                  isAuthenticated: true,
+                  routeKey: item.key,
+                });
                 return (
-                  <button
+                  <a
                     key={item.key}
-                    type="button"
-                    onClick={() => handleNavClick(item.key)}
+                    href={itemHref}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavClick(item.key);
+                    }}
                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-left whitespace-nowrap ${
                       isActive
                         ? 'bg-teal-600 text-white'
@@ -183,7 +192,7 @@ export default function AppShell({
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
-                  </button>
+                  </a>
                 );
               })}
             </div>
@@ -191,27 +200,30 @@ export default function AppShell({
         </nav>
 
         <div className="p-3 border-t border-slate-800 shrink-0 space-y-2">
-          {isUserAdmin && onSwitchPortal && (
-            <button
-              type="button"
-              onClick={() => {
-                onSwitchPortal(portalMode === 'admin' ? 'staff' : 'admin');
+          {portalMode === 'admin' && isUserAdmin && onSwitchPortal && (
+            <a
+              href="/staff"
+              onClick={(e) => {
+                e.preventDefault();
+                onSwitchPortal('staff');
                 setMobileOpen(false);
               }}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-teal-300 bg-slate-800/50 hover:bg-slate-800 rounded-lg transition-colors"
             >
-              <span>{portalMode === 'admin' ? 'Open Staff Main Portal' : 'Open Admin Portal'}</span>
+              <span>Open Staff Page (/staff)</span>
               <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
+            </a>
+          )}
+          {!(portalMode === 'staff' && isUserAdmin) && (
+            <button
+              type="button"
+              onClick={onOpenProfileModal}
+              className="w-full px-3 py-2 rounded-lg bg-slate-800/60 hover:bg-slate-800 text-left transition-colors"
+            >
+              <p className="text-xs font-semibold text-white truncate">{userProfile?.displayName}</p>
+              <p className="text-[11px] text-teal-300 truncate">{userProfile?.role}</p>
             </button>
           )}
-          <button
-            type="button"
-            onClick={onOpenProfileModal}
-            className="w-full px-3 py-2 rounded-lg bg-slate-800/60 hover:bg-slate-800 text-left transition-colors"
-          >
-            <p className="text-xs font-semibold text-white truncate">{userProfile?.displayName}</p>
-            <p className="text-[11px] text-teal-300 truncate">{userProfile?.role}</p>
-          </button>
           <button
             type="button"
             onClick={onSignOut}
@@ -256,24 +268,17 @@ export default function AppShell({
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            {isUserAdmin && onSwitchPortal && (
-              <button
-                type="button"
-                onClick={() => onSwitchPortal(portalMode === 'admin' ? 'staff' : 'admin')}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-lg transition-colors whitespace-nowrap"
-              >
-                <ArrowLeftRight className="w-3.5 h-3.5" />
-                <span>{portalMode === 'admin' ? 'Staff Portal' : 'Admin Portal'}</span>
-              </button>
-            )}
             {hasModuleAccess(userProfile?.role, 'registration') && activeRoute !== 'registration' && (
-              <button
-                type="button"
-                onClick={() => onNavigate('registration')}
+              <a
+                href={buildPortalPath({ portal: portalMode, isAuthenticated: true, routeKey: 'registration' })}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('registration');
+                }}
                 className="px-3.5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Main Counter
-              </button>
+              </a>
             )}
           </div>
         </header>

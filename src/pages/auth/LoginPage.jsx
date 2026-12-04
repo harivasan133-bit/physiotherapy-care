@@ -22,7 +22,8 @@ export default function LoginPage({ authError, portal = 'staff', onSelectPortal 
 
   const isAdminPortal = portal === 'admin';
 
-  const switchPortal = (nextPortal) => {
+  const switchPortal = (e, nextPortal) => {
+    e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
     setMode('login');
@@ -60,7 +61,7 @@ export default function LoginPage({ authError, portal = 'staff', onSelectPortal 
           'Email/Password sign-in is not yet enabled in Firebase Console. Please sign in with Google or enable Email/Password under Firebase Console > Authentication > Sign-in method.'
         );
       } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
-        setErrorMsg('Invalid email or password. Please verify your credentials or use Google Sign-In.');
+        setErrorMsg('Invalid email or password. Please verify your credentials.');
       } else {
         setErrorMsg(err?.message || 'Sign-in failed.');
       }
@@ -105,107 +106,68 @@ export default function LoginPage({ authError, portal = 'staff', onSelectPortal 
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/45 to-slate-900/20 flex flex-col justify-between p-12">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-600 text-white flex items-center justify-center">
+            <div className={`w-10 h-10 rounded-xl text-white flex items-center justify-center ${isAdminPortal ? 'bg-slate-800 border border-slate-600' : 'bg-teal-600'}`}>
               <Building2 className="w-5 h-5" />
             </div>
-            <span className="font-display font-bold text-xl text-white tracking-tight">PsychoCare</span>
+            <div>
+              <span className="font-display font-bold text-xl text-white tracking-tight block leading-none">
+                PsychoCare
+              </span>
+              <span className="text-[11px] font-mono text-teal-300 mt-1 block">
+                {isAdminPortal ? '/admin' : '/staff'}
+              </span>
+            </div>
           </div>
 
           <div className="max-w-lg">
             <p className="text-xs font-medium text-teal-300 tracking-wide mb-3">
-              {isAdminPortal ? 'Department Governance & Staff Administration' : 'Clinical & Front-Desk Operations'}
+              {isAdminPortal ? 'Dedicated Admin Page · Department Governance' : 'Main Page · Clinical & Front-Desk Operations'}
             </p>
             <h1 className="font-display text-3xl font-bold text-white leading-tight mb-4">
-              Psychotherapy Department Management System
+              {isAdminPortal
+                ? 'PsychoCare Administrator Console'
+                : 'Psychotherapy Department Management System'}
             </h1>
             <p className="text-sm text-slate-200 leading-relaxed">
               {isAdminPortal
-                ? 'Dedicated Administrator portal for managing hospital staff accounts, role permissions, security audit trails, department settings, and financial reports.'
-                : 'Dedicated Staff Main Portal for patient registration counter intake, appointment booking, psychological assessments, treatment plans, therapy sessions, and billing.'}
+                ? 'Dedicated Administrator URL (/admin) for managing hospital staff accounts, role permissions, security audit trails, department settings, and financial reports.'
+                : 'Main Staff Portal URL (/staff) for patient registration counter intake, appointment booking, psychological assessments, treatment plans, therapy sessions, and billing.'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Right Separated Login Portal */}
+      {/* Right URL-Separated Login Page */}
       <div className="lg:col-span-6 flex items-center justify-center p-6 sm:p-10 bg-slate-50">
         <div className="w-full max-w-md space-y-4">
-          <div className="flex items-center gap-2.5 lg:hidden">
-            <div className="w-8 h-8 rounded-lg bg-teal-600 text-white flex items-center justify-center">
-              <Building2 className="w-4 h-4" />
+          <div className="flex items-center justify-between lg:hidden">
+            <div className="flex items-center gap-2.5">
+              <div className={`w-8 h-8 rounded-lg text-white flex items-center justify-center ${isAdminPortal ? 'bg-slate-900' : 'bg-teal-600'}`}>
+                <Building2 className="w-4 h-4" />
+              </div>
+              <span className="font-display font-bold text-lg text-slate-900">PsychoCare</span>
             </div>
-            <span className="font-display font-bold text-lg text-slate-900">PsychoCare</span>
-          </div>
-
-          {/* Two Separated Portal Selector Cards */}
-          <div className="grid grid-cols-2 gap-3" role="tablist" aria-label="Select Login Portal">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!isAdminPortal}
-              onClick={() => switchPortal('staff')}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                !isAdminPortal
-                  ? 'bg-white border-teal-600 ring-2 ring-teal-600/15'
-                  : 'bg-white/70 border-slate-200 hover:border-slate-300 text-slate-600'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                    !isAdminPortal ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-500'
-                  }`}
-                >
-                  <Stethoscope className="w-4 h-4" />
-                </div>
-                <span className="text-xs font-bold text-slate-900">Staff Login</span>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-snug">
-                Main Counter, Clinicians, Reception & Billing
-              </p>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isAdminPortal}
-              onClick={() => switchPortal('admin')}
-              className={`p-3.5 rounded-xl border text-left transition-all ${
-                isAdminPortal
-                  ? 'bg-white border-slate-900 ring-2 ring-slate-900/15'
-                  : 'bg-white/70 border-slate-200 hover:border-slate-300 text-slate-600'
-              }`}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <div
-                  className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                    isAdminPortal ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <span className="text-xs font-bold text-slate-900">Admin Login</span>
-              </div>
-              <p className="text-[11px] text-slate-500 leading-snug">
-                Staff Management, Roles, Audit & Settings
-              </p>
-            </button>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-8">
-            <div className="flex items-center gap-2 mb-1.5">
-              {isAdminPortal ? (
-                <ShieldCheck className="w-5 h-5 text-slate-900 shrink-0" />
-              ) : (
-                <Stethoscope className="w-5 h-5 text-teal-700 shrink-0" />
-              )}
-              <h2 className="font-display text-xl font-bold text-slate-900">
-                {mode === 'forgot'
-                  ? 'Reset Password'
-                  : isAdminPortal
-                  ? 'Admin Portal Sign In'
-                  : 'Staff & Main Portal Sign In'}
-              </h2>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-2">
+                {isAdminPortal ? (
+                  <ShieldCheck className="w-5 h-5 text-slate-900 shrink-0" />
+                ) : (
+                  <Stethoscope className="w-5 h-5 text-teal-700 shrink-0" />
+                )}
+                <h2 className="font-display text-xl font-bold text-slate-900">
+                  {mode === 'forgot'
+                    ? 'Reset Password'
+                    : isAdminPortal
+                    ? 'Admin Portal Sign In'
+                    : 'Staff Main Portal Sign In'}
+                </h2>
+              </div>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                {isAdminPortal ? '/admin' : '/'}
+              </span>
             </div>
 
             <p className="text-xs text-slate-500 mb-6 leading-relaxed">
@@ -331,7 +293,7 @@ export default function LoginPage({ authError, portal = 'staff', onSelectPortal 
                       type="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="clinician@hospital.org"
+                      placeholder={isAdminPortal ? 'psychocare@gamil.com' : 'clinician@hospital.org'}
                       className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
                     />
                   </div>
@@ -356,6 +318,34 @@ export default function LoginPage({ authError, portal = 'staff', onSelectPortal 
                 </button>
               </form>
             )}
+
+            <div className="mt-6 pt-5 border-t border-slate-200 flex items-center justify-between text-xs">
+              {isAdminPortal ? (
+                <>
+                  <span className="text-slate-500">Clinical or front-desk staff?</span>
+                  <a
+                    href="/"
+                    onClick={(e) => switchPortal(e, 'staff')}
+                    className="inline-flex items-center gap-1 font-medium text-teal-700 hover:text-teal-800"
+                  >
+                    <span>Open Staff Main Page</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                </>
+              ) : (
+                <>
+                  <span className="text-slate-500">Hospital administrator?</span>
+                  <a
+                    href="/admin"
+                    onClick={(e) => switchPortal(e, 'admin')}
+                    className="inline-flex items-center gap-1 font-medium text-slate-900 hover:text-teal-700"
+                  >
+                    <span>Admin Page (/admin)</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </a>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>

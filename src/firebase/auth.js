@@ -1,18 +1,23 @@
+import { initializeApp, deleteApp } from 'firebase/app';
 import {
+  getAuth,
   GoogleAuthProvider,
   signInWithPopup,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   sendPasswordResetEmail,
-  sendEmailVerification,
   updatePassword,
+  verifyBeforeUpdateEmail,
+  linkWithCredential,
+  updateProfile,
   reauthenticateWithCredential,
   EmailAuthProvider,
   signOut,
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db } from './firebaseConfig.js';
-import { COLLECTIONS, ROLES, BOOTSTRAPPED_ADMIN_EMAILS } from './collections.js';
-import { handleFirestoreError, OperationType } from './firestore.js';
+import { auth, db, firebaseConfig } from './firebaseConfig.js';
+import { COLLECTIONS, ROLES, BOOTSTRAPPED_ADMIN_EMAILS, isAdminRole } from './collections.js';
+import { handleFirestoreError, OperationType, writeAuditLog } from './firestore.js';
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -31,13 +36,6 @@ export async function resetPassword(email) {
   await sendPasswordResetEmail(auth, email.trim());
 }
 
-export async function resendVerificationEmail() {
-  if (!auth.currentUser) {
-    throw new Error('No signed-in user found.');
-  }
-  await sendEmailVerification(auth.currentUser);
-}
-
 export async function changeCurrentPassword(currentPassword, newPassword) {
   const user = auth.currentUser;
   if (!user || !user.email) {
@@ -46,6 +44,106 @@ export async function changeCurrentPassword(currentPassword, newPassword) {
   const credential = EmailAuthProvider.credential(user.email, currentPassword);
   await reauthenticateWithCredential(user, credential);
   await updatePassword(user, newPassword);
+}
+
+export async function changeCurrentEmail(currentPassword, newEmail) {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error('No authenticated email/password session found.');
+  }
+  const targetEmail = String(newEmail || '').trim().toLowerCase();
+  if (!targetEmail || !targetEmail.includes('@')) {
+    throw new Error('Enter a valid new email address.');
+  }
+  const credential = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, credential);
+  await verifyBeforeUpdateEmail(user, targetEmail);
+}
+
+export async function linkPasswordToCurrentAccount(newPassword) {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error('No signed-in user with email found.');
+  }
+  const credential = EmailAuthProvider.credential(user.email, newPassword);
+  await linkWithCredential(user, credential);
+}
+
+export async function adminCreateUserAccount(
+  { email, password, displayName, role, isActive = true, staffId = '' },
+  actor
+) {
+  const emailLower = String(email || '').trim().toLowerCase();
+  if (!emailLower || !emailLower.includes('@')) {
+    throw new Error('A valid email address is required.');
+  }
+  if (!password || password.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+
+  const secondaryName = `adminCreate_${Date.now()}`;
+  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, emailLower, password);
+    const cleanName = String(displayName || emailLower.split('@')[0] || 'Hospital User').trim();
+    await updateProfile(cred.user, { displayName: cleanName });
+
+    const uid = cred.user.uid;
+    await setDoc(doc(db, COLLECTIONS.USERS, uid), {
+      uid,
+      email: emailLower,
+      displayName: cleanName,
+      role,
+      isActive: Boolean(isActive),
+      staffId: staffId || '',
+      photoURL: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    if (staffId && role !== ROLES.PENDING) {
+      await setDoc(doc(db, COLLECTIONS.STAFF_INVITES, emailLower), {
+        email: emailLower,
+        staffId,
+        role,
+        isActive: Boolean(isActive),
+        grantedBy: auth.currentUser?.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    if (isAdminRole(role) && isActive) {
+      await setDoc(doc(db, COLLECTIONS.ADMINS, uid), {
+        uid,
+        email: emailLower,
+        grantedBy: auth.currentUser?.uid,
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    await writeAuditLog({
+      actor,
+      action: 'USER_ACCOUNT_CREATED',
+      resourceType: 'users',
+      resourceId: uid,
+      details: `Created login account for ${emailLower} with role ${role}`,
+    });
+
+    return { uid, email: emailLower, displayName: cleanName, role, isActive };
+  } finally {
+    try {
+      await signOut(secondaryAuth);
+    } catch {
+      // Ignore cleanup signout error
+    }
+    try {
+      await deleteApp(secondaryApp);
+    } catch {
+      // Ignore cleanup delete error
+    }
+  }
 }
 
 export async function logoutUser() {
@@ -109,32 +207,32 @@ export async function ensureDefaultSettings(uid) {
 
 export async function ensureUserProfile(firebaseUser) {
   if (!firebaseUser) return null;
-  if (!firebaseUser.emailVerified) {
-    return {
-      uid: firebaseUser.uid,
-      email: (firebaseUser.email || '').toLowerCase(),
-      displayName: firebaseUser.displayName || (firebaseUser.email || '').split('@')[0] || 'Hospital User',
-      role: ROLES.PENDING,
-      isActive: false,
-      emailVerified: false,
-    };
-  }
 
   const userRef = doc(db, COLLECTIONS.USERS, firebaseUser.uid);
   const path = `${COLLECTIONS.USERS}/${firebaseUser.uid}`;
+  const emailLower = (firebaseUser.email || '').toLowerCase();
 
   try {
     const existingSnap = await getDoc(userRef);
     if (existingSnap.exists()) {
       const data = existingSnap.data();
-      if (data.role === ROLES.SUPER_ADMIN || data.role === ROLES.DEPARTMENT_ADMIN) {
+      if (isAdminRole(data.role)) {
+        if (emailLower && data.email !== emailLower) {
+          await setDoc(userRef, { ...data, email: emailLower, updatedAt: serverTimestamp() });
+          await setDoc(doc(db, COLLECTIONS.ADMINS, firebaseUser.uid), {
+            uid: firebaseUser.uid,
+            email: emailLower,
+            grantedBy: 'self_email_update',
+            createdAt: serverTimestamp(),
+          });
+          data.email = emailLower;
+        }
         await ensureDefaultSettings(firebaseUser.uid);
       }
-      return { id: existingSnap.id, ...data, emailVerified: true };
+      return { id: existingSnap.id, ...data };
     }
 
-    const emailLower = (firebaseUser.email || '').toLowerCase();
-    const isBootstrap = BOOTSTRAPPED_ADMIN_EMAILS.includes(emailLower) && firebaseUser.emailVerified;
+    const isBootstrap = BOOTSTRAPPED_ADMIN_EMAILS.includes(emailLower);
 
     let assignedRole = ROLES.PENDING;
     let isActive = false;

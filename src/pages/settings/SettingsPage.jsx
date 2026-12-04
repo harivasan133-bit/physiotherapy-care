@@ -4,7 +4,7 @@ import { saveDepartmentSettings } from '../../services/reportService.js';
 import { extractUserErrorMessage } from '../../firebase/firestore.js';
 import { useToast } from '../../context/ToastContext.jsx';
 
-export default function SettingsPage({ userProfile, departmentSettings, onSettingsUpdated }) {
+export default function SettingsPage({ userProfile, departmentSettings, onSettingsUpdated, onOpenProfileModal }) {
   const { addToast } = useToast();
   const [saving, setSaving] = useState(false);
 
@@ -54,11 +54,22 @@ export default function SettingsPage({ userProfile, departmentSettings, onSettin
 
   return (
     <div className="max-w-3xl space-y-5">
-      <div>
-        <h2 className="font-display text-lg font-bold text-slate-900">Department Settings</h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Configure hospital department identity, default consultation fees, appointment durations, and Patient ID prefixes.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-bold text-slate-900">Department Settings</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Configure hospital department identity, default consultation fees, appointment durations, and Patient ID prefixes.
+          </p>
+        </div>
+        {onOpenProfileModal && (
+          <button
+            type="button"
+            onClick={onOpenProfileModal}
+            className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg"
+          >
+            Change Admin Email & Password
+          </button>
+        )}
       </div>
 
       <form onSubmit={handleSave} className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">

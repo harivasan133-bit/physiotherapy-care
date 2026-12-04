@@ -22,11 +22,8 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
-    function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
     function isBootstrappedAdmin() {
-      return isVerified() && request.auth.token.email in ['harivasan133@gmail.com', 'psychocare@gamil.com'];
+      return isSignedIn() && request.auth.token.email in ['harivasan133@gmail.com', 'psychocare@gamil.com'];
     }
     function userDocExists() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
@@ -35,13 +32,14 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     function isActiveUser() {
-      return isVerified() && userDocExists() && userDoc().isActive == true;
+      return isSignedIn() && userDocExists() && userDoc().isActive == true
+        && !(userDoc().role in ['Pending']);
     }
     function userRole() {
       return userDoc().role;
     }
     function isAdmin() {
-      return isVerified() && (
+      return isSignedIn() && (
         isBootstrappedAdmin() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (userDocExists() && userDoc().isActive == true && userDoc().role in ['Super Admin', 'Department Admin'])
@@ -63,7 +61,7 @@ service cloud.firestore {
       return isAdmin() || isDepartmentHead() || isReceptionist() || isClinician() || isBillingStaff();
     }
     function isOwner(userId) {
-      return isVerified() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
     function optStr(data, field, maxLen) {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
@@ -520,25 +518,25 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin() || isDepartmentHead();
-      allow create: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+      allow create: if isValidId(userId) && isSignedIn() && isValidUserAccount(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
           (isBootstrappedAdmin() && userId == request.auth.uid && incoming().uid == request.auth.uid) ||
-          (userId == request.auth.uid && incoming().uid == request.auth.uid
+          (isSignedIn() && userId == request.auth.uid && incoming().uid == request.auth.uid
             && exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email))
             && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.role == incoming().role
             && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.isActive == incoming().isActive) ||
           (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'Pending' && incoming().isActive == false)
         );
-      allow update: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+      allow update: if isValidId(userId) && isValidUserAccount(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isOwner(userId)
+          (isActiveUser() && request.auth.uid == userId
             && incoming().role == existing().role
             && incoming().isActive == existing().isActive
             && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
@@ -550,7 +548,7 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isValidId(adminId) && isVerified() && isValidAdminRegistry(incoming())
+      allow create: if isValidId(adminId) && isSignedIn() && isValidAdminRegistry(incoming())
         && incoming().createdAt == request.time
         && (isAdmin() || (isBootstrappedAdmin() && adminId == request.auth.uid && incoming().uid == request.auth.uid));
       allow update, delete: if isAdmin();
@@ -558,7 +556,7 @@ service cloud.firestore {
 
     // 2b. Pre-authorized Staff Invites
     match /staffInvites/{inviteEmail} {
-      allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isVerified() && request.auth.token.email == inviteEmail));
+      allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isSignedIn() && request.auth.token.email == inviteEmail));
       allow list: if isAdmin();
       allow create, update: if isValidEmailKey(inviteEmail) && isAdmin() && isValidStaffInvite(incoming())
         && incoming().createdAt == request.time;
@@ -942,22 +940,22 @@ service cloud.firestore {
 
     // 18. Notifications
     match /notifications/{notificationId} {
-      allow get: if isValidId(notificationId) && (isAdmin() || (isVerified() && existing().recipientUid == request.auth.uid));
-      allow list: if isVerified() && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow get: if isValidId(notificationId) && (isAdmin() || (isActiveUser() && existing().recipientUid == request.auth.uid));
+      allow list: if isAdmin() || (isActiveUser() && resource.data.recipientUid == request.auth.uid);
       allow create: if isValidId(notificationId) && isActiveStaff()
         && isValidNotification(incoming())
         && incoming().createdAt == request.time;
-      allow update: if isValidId(notificationId) && isVerified() && existing().recipientUid == request.auth.uid
+      allow update: if isValidId(notificationId) && isActiveUser() && existing().recipientUid == request.auth.uid
         && isValidNotification(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
-      allow delete: if isAdmin() || (isVerified() && existing().recipientUid == request.auth.uid);
+      allow delete: if isAdmin() || (isActiveUser() && existing().recipientUid == request.auth.uid);
     }
 
     // 19. Immutable Audit Logs
     match /auditLogs/{logId} {
       allow get: if isValidId(logId) && (isAdmin() || isDepartmentHead());
       allow list: if isAdmin() || isDepartmentHead();
-      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming());
+      allow create: if isValidId(logId) && isActiveStaff() && isValidAuditLog(incoming());
       allow update, delete: if false;
     }
 

@@ -118,10 +118,12 @@ All forms, tables, counters, appointments, clinical records, billing entries, PD
 Defined centrally in `src/firebase/collections.js` and enforced server-side in `firestore.rules`.
 
 ### Bootstrapping & Account Lifecycle
-1. **Bootstrapped Super Admin**: Signing in with `harivasan133@gmail.com` (verified email) automatically creates `/users/{uid}` as `Super Admin` (`isActive: true`), registers `/admins/{uid}`, and initializes default `/departmentSettings/general`.
-2. **Pre-Invited Staff**: When an Admin adds a staff member in **Staff & Therapists**, the system creates a `/staffInvites/{emailLower}` record. When that staff member signs in with Google, `ensureUserProfile()` automatically assigns their pre-authorized role and `staffId`.
-3. **Uninvited Logins**: Any user without an invite enters `role: "Pending"` (`isActive: false`) and is routed to `PendingActivationPage` until an Admin assigns their role in **User Access**.
-4. **No Self-Escalation**: Firestore rules block any user from changing their own `role`, `isActive`, or `/admins/{uid}` document.
+1. **Bootstrapped Super Admin**: Signing in with `harivasan133@gmail.com` or `psychocare@gamil.com` automatically creates `/users/{uid}` as `Super Admin` (`isActive: true`), registers `/admins/{uid}`, and initializes default `/departmentSettings/general` (no email verification required).
+2. **Email Verification Policy**:
+   - **Admin & Staff Accounts**: Do **not** require Firebase email verification to sign in or access their authorized portals once created or activated.
+3. **Pre-Invited & Admin-Created Users**: Admins can either create Email/Password logins directly in **User Access** (`adminCreateUserAccount`) or pre-authorize a Google login via `/staffInvites/{emailLower}` in **Staff & Therapists**.
+4. **Uninvited Logins**: Any user without an admin-created profile or invite enters `role: "Pending"` (`isActive: false`) and is routed to `PendingActivationPage` until an Admin assigns their role in **User Access**.
+5. **No Self-Escalation**: Firestore rules block any user from changing their own `role`, `isActive`, or `/admins/{uid}` document.
 
 ### Role-to-Module Access Matrix
 
@@ -151,12 +153,12 @@ Defined centrally in `src/firebase/collections.js` and enforced server-side in `
 
 ## 4. Main Pages – Full Details
 
-### 4.1 Separated Staff & Admin Logins (`src/pages/auth/LoginPage.jsx`, `PendingActivationPage.jsx`, `UserProfileModal.jsx`)
-- **Two Dedicated Login Portals**:
-  1. **Staff & Main Portal Login (`#/staff-login`)**: Teal-accented portal for Receptionists, Psychotherapists, Clinical Psychologists, Psychiatrists, Billing Staff, and Department Heads. Signs in via Google or Email/Password and opens the **Staff Main Portal** defaulting to the **Main Registration Counter**.
-  2. **Admin Portal Login (`#/admin-login`)**: Slate-navy executive portal restricted to `Super Admin` and `Department Admin`, using **Email & Password authentication only** (Google Sign-In is disabled on the Admin Portal). Verifies admin role on login (non-admin accounts are blocked from Admin Console and offered a one-click redirect to the Staff Portal) and opens the **Admin Portal** defaulting to the **Admin Dashboard** with **Staff Management**, **User Access**, **Audit Logs**, **Reports**, and **Department Settings**.
-- **Pending Activation Gate**: Authenticated users whose `isActive` flag is `false` or whose role is `Pending` cannot mount `AppShell` or query clinical data; they see their email/status, a **Check Activation Status** refresh action, and **Sign Out**.
-- **User Profile & Password Modal**: Accessible from the sidebar footer; displays current role/status, allows updating display name in `/users/{uid}`, and allows password-authenticated users to reauthenticate and update their password (`min 8 chars`).
+### 4.1 Separated Staff & Admin URLs (`src/utils/portalRoutes.js`, `src/pages/auth/LoginPage.jsx`, `PendingActivationPage.jsx`, `UserProfileModal.jsx`)
+- **Two Separate URL Portals**:
+  1. **Main Staff Page URL (`/`, `/staff`, `/staff/*`)**: Teal-accented portal for Receptionists, Psychotherapists, Clinical Psychologists, Psychiatrists, Billing Staff, and Department Heads. Signs in via Google or Email/Password (no email verification required) and opens the **Staff Main Portal** defaulting to `/staff/registration` (**Main Registration Counter**), with clean deep-link URLs (`/staff/patients`, `/staff/patients/:id`, `/staff/appointments`, `/staff/therapists`, `/staff/billing`, etc.).
+  2. **Separate Admin Page URL (`/admin`, `/admin/*`)**: Slate-navy executive portal restricted to `Super Admin` and `Department Admin`, using **Email & Password authentication only** (Google Sign-In is disabled on `/admin`). Verifies admin role on login (non-admin accounts are blocked from `/admin` and directed back to `/staff`) and opens the **Admin Portal** defaulting to `/admin/dashboard` with **Staff Management** (`/admin/staff`), **User Access** (`/admin/user-access`), **Audit Logs** (`/admin/audit-logs`), **Reports** (`/admin/reports`), and **Department Settings** (`/admin/settings`).
+- **Pending Activation Gate**: Uninvited or inactive accounts (`isActive: false` or `role: "Pending"`) cannot mount `AppShell` or query clinical data; they see their status, **Check Activation Status**, and **Sign Out**.
+- **User Profile, Email & Password Self-Service Modal**: Accessible from the sidebar footer, Admin User Access, or Department Settings; displays current role/status, allows updating display name in `/users/{uid}`, and allows Email/Password Admins/Staff to reauthenticate and change their own login email or password.
 
 ### 4.2 Main Operations Dashboard (`src/pages/admin/DashboardPage.jsx`)
 Role-adaptive command center backed by `fetchDashboardMetrics()` in `src/services/reportService.js`.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Building2, ShieldAlert, ArrowRight, LogOut } from 'lucide-react';
 import { useAuth } from './context/AuthContext.jsx';
 import { hasModuleAccess, isAdminRole, ROLES } from './firebase/collections.js';
+import { buildPortalPath, parseLocationUrl } from './utils/portalRoutes.js';
 import AppShell from './components/layout/AppShell.jsx';
 import LoginPage from './pages/auth/LoginPage.jsx';
 import PendingActivationPage from './pages/auth/PendingActivationPage.jsx';
@@ -25,21 +26,6 @@ import DocumentsPage from './pages/documents/DocumentsPage.jsx';
 import ReportsPage from './pages/reports/ReportsPage.jsx';
 import SettingsPage from './pages/settings/SettingsPage.jsx';
 
-function getInitialPortal() {
-  if (typeof window !== 'undefined') {
-    const hash = window.location.hash.toLowerCase();
-    if (hash.includes('admin')) return 'admin';
-    if (hash.includes('staff')) return 'staff';
-    try {
-      const saved = window.sessionStorage.getItem('psychocare_portal');
-      if (saved === 'admin' || saved === 'staff') return saved;
-    } catch {
-      // Ignore storage access restrictions
-    }
-  }
-  return 'staff';
-}
-
 function getDefaultRouteForPortal(portal, role) {
   if (portal === 'admin' && isAdminRole(role)) {
     return 'dashboard';
@@ -62,45 +48,63 @@ export default function App() {
     signOut,
   } = useAuth();
 
-  const [portalMode, setPortalMode] = useState(getInitialPortal);
-  const [activeRoute, setActiveRoute] = useState('registration');
-  const [selectedPatientId, setSelectedPatientId] = useState(null);
+  const [initialUrl] = useState(() => parseLocationUrl());
+  const [portalMode, setPortalMode] = useState(initialUrl.portal);
+  const [activeRoute, setActiveRoute] = useState(
+    initialUrl.routeKey || (initialUrl.portal === 'admin' ? 'dashboard' : 'registration')
+  );
+  const [selectedPatientId, setSelectedPatientId] = useState(initialUrl.patientId || null);
   const [preselectedPatientForAppt, setPreselectedPatientForAppt] = useState(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+
+  const pushUrl = useCallback((path, replace = false) => {
+    if (typeof window === 'undefined') return;
+    if (window.location.pathname === path && !window.location.hash) return;
+    if (replace) {
+      window.history.replaceState(null, '', path);
+    } else {
+      window.history.pushState(null, '', path);
+    }
+  }, []);
 
   const handlePortalChange = useCallback(
     (nextPortal) => {
       const normalized = nextPortal === 'admin' ? 'admin' : 'staff';
+      const nextRoute = getDefaultRouteForPortal(normalized, userProfile?.role);
       setPortalMode(normalized);
       setSelectedPatientId(null);
-      try {
-        window.sessionStorage.setItem('psychocare_portal', normalized);
-      } catch {
-        // Ignore storage restrictions
-      }
-      const suffix = firebaseUser ? normalized : `${normalized}-login`;
-      if (window.location.hash !== `#/${suffix}`) {
-        window.history.replaceState(null, '', `#/${suffix}`);
-      }
-      if (userProfile?.role) {
-        setActiveRoute(getDefaultRouteForPortal(normalized, userProfile.role));
-      }
+      setActiveRoute(nextRoute);
+
+      const isActiveWorkspace = Boolean(firebaseUser && userProfile?.isActive && userProfile.role !== ROLES.PENDING);
+      const nextPath = buildPortalPath({
+        portal: normalized,
+        isAuthenticated: isActiveWorkspace,
+        routeKey: nextRoute,
+        patientId: null,
+      });
+      pushUrl(nextPath, false);
     },
-    [firebaseUser, userProfile]
+    [firebaseUser, userProfile, pushUrl]
   );
 
   useEffect(() => {
-    const onHashChange = () => {
-      const hash = window.location.hash.toLowerCase();
-      if (hash.includes('admin')) {
-        setPortalMode('admin');
-      } else if (hash.includes('staff')) {
-        setPortalMode('staff');
+    const syncFromUrl = () => {
+      const parsed = parseLocationUrl();
+      setPortalMode(parsed.portal);
+      setSelectedPatientId(parsed.patientId || null);
+      if (parsed.routeKey) {
+        setActiveRoute(parsed.routeKey);
+      } else {
+        setActiveRoute(getDefaultRouteForPortal(parsed.portal, userProfile?.role));
       }
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+    window.addEventListener('popstate', syncFromUrl);
+    window.addEventListener('hashchange', syncFromUrl);
+    return () => {
+      window.removeEventListener('popstate', syncFromUrl);
+      window.removeEventListener('hashchange', syncFromUrl);
+    };
+  }, [userProfile]);
 
   const canAccessRoute = useCallback(
     (routeKey) => {
@@ -117,34 +121,106 @@ export default function App() {
   useEffect(() => {
     if (userProfile?.isActive && userProfile.role !== ROLES.PENDING) {
       if (!canAccessRoute(activeRoute)) {
-        setActiveRoute(getDefaultRouteForPortal(portalMode, userProfile.role));
+        const fallbackRoute = getDefaultRouteForPortal(portalMode, userProfile.role);
+        setActiveRoute(fallbackRoute);
       }
     }
   }, [userProfile, activeRoute, portalMode, canAccessRoute]);
+
+  useEffect(() => {
+    if (loading || typeof window === 'undefined') return;
+
+    if (!firebaseUser) {
+      document.title = portalMode === 'admin' ? 'Admin Portal | PsychoCare' : 'Staff Main Portal | PsychoCare';
+      const currentPath = window.location.pathname;
+      if (portalMode === 'admin' && currentPath !== '/admin') {
+        pushUrl('/admin', true);
+      } else if (portalMode === 'staff' && currentPath !== '/' && currentPath !== '/staff') {
+        pushUrl('/', true);
+      }
+      return;
+    }
+
+    if (userProfile?.isActive && userProfile.role !== ROLES.PENDING) {
+      if (portalMode === 'admin' && !isAdminRole(userProfile.role)) {
+        document.title = 'Admin Access Restricted | PsychoCare';
+        pushUrl('/admin', true);
+        return;
+      }
+      document.title = portalMode === 'admin' ? 'Admin Console | PsychoCare' : 'Staff Main Portal | PsychoCare';
+      const expectedPath = buildPortalPath({
+        portal: portalMode,
+        isAuthenticated: true,
+        routeKey: activeRoute,
+        patientId: selectedPatientId,
+      });
+      if (window.location.pathname !== expectedPath || window.location.hash) {
+        pushUrl(expectedPath, true);
+      }
+    }
+  }, [loading, firebaseUser, userProfile, portalMode, activeRoute, selectedPatientId, pushUrl]);
 
   const handleNavigate = useCallback(
     (routeKey) => {
       if (!canAccessRoute(routeKey)) return;
       setSelectedPatientId(null);
       setActiveRoute(routeKey);
+      const nextPath = buildPortalPath({
+        portal: portalMode,
+        isAuthenticated: true,
+        routeKey,
+        patientId: null,
+      });
+      pushUrl(nextPath, false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [canAccessRoute]
+    [canAccessRoute, portalMode, pushUrl]
   );
 
-  const handleOpenPatient = useCallback((patientId) => {
-    if (!patientId) return;
-    setSelectedPatientId(patientId);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const handleOpenPatient = useCallback(
+    (patientId) => {
+      if (!patientId) return;
+      setSelectedPatientId(patientId);
+      const nextPath = buildPortalPath({
+        portal: portalMode,
+        isAuthenticated: true,
+        routeKey: 'patients',
+        patientId,
+      });
+      pushUrl(nextPath, false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [portalMode, pushUrl]
+  );
 
-  const handleBookAppointment = useCallback((patientObj) => {
-    if (!patientObj) return;
+  const handleBackFromPatient = useCallback(() => {
     setSelectedPatientId(null);
-    setPreselectedPatientForAppt(patientObj);
-    setActiveRoute('appointments');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+    const nextPath = buildPortalPath({
+      portal: portalMode,
+      isAuthenticated: true,
+      routeKey: activeRoute,
+      patientId: null,
+    });
+    pushUrl(nextPath, false);
+  }, [portalMode, activeRoute, pushUrl]);
+
+  const handleBookAppointment = useCallback(
+    (patientObj) => {
+      if (!patientObj) return;
+      setSelectedPatientId(null);
+      setPreselectedPatientForAppt(patientObj);
+      setActiveRoute('appointments');
+      const nextPath = buildPortalPath({
+        portal: portalMode,
+        isAuthenticated: true,
+        routeKey: 'appointments',
+        patientId: null,
+      });
+      pushUrl(nextPath, false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [portalMode, pushUrl]
+  );
 
   const clearPreselectedPatient = useCallback(() => {
     setPreselectedPatientForAppt(null);
@@ -196,22 +272,25 @@ export default function App() {
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed mb-4">
             You signed in as <span className="font-medium text-slate-900">{userProfile.email}</span> with role{' '}
-            <span className="font-medium text-slate-900">{userProfile.role}</span>. The Admin Portal is restricted to
+            <span className="font-medium text-slate-900">{userProfile.role}</span>. The <span className="font-mono text-xs">/admin</span> URL is restricted to
             Super Admin and Department Admin accounts.
           </p>
           <p className="text-xs text-slate-500 leading-relaxed mb-6">
-            Use the Staff Main Portal to access patient registration, appointments, clinical workflows, or billing
+            Use the Staff Main Portal (<span className="font-mono">/staff</span>) to access patient registration, appointments, clinical workflows, or billing
             features assigned to your role.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => handlePortalChange('staff')}
+            <a
+              href="/staff"
+              onClick={(e) => {
+                e.preventDefault();
+                handlePortalChange('staff');
+              }}
               className="inline-flex items-center gap-2 px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-lg transition-colors"
             >
-              <span>Continue to Staff Portal</span>
+              <span>Go to Staff Main Portal (/staff)</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </a>
             <button
               type="button"
               onClick={signOut}
@@ -233,7 +312,7 @@ export default function App() {
           patientId={selectedPatientId}
           userProfile={userProfile}
           departmentSettings={departmentSettings}
-          onBack={() => setSelectedPatientId(null)}
+          onBack={handleBackFromPatient}
           onBookAppointment={handleBookAppointment}
         />
       );
@@ -330,13 +409,19 @@ export default function App() {
       case 'auditLogs':
         return <AuditLogsPage />;
       case 'userAccess':
-        return <UserAccessPage userProfile={userProfile} />;
+        return (
+          <UserAccessPage
+            userProfile={userProfile}
+            onOpenProfileModal={() => setProfileModalOpen(true)}
+          />
+        );
       case 'settings':
         return (
           <SettingsPage
             userProfile={userProfile}
             departmentSettings={departmentSettings}
             onSettingsUpdated={setDepartmentSettings}
+            onOpenProfileModal={() => setProfileModalOpen(true)}
           />
         );
       case 'dashboard':
