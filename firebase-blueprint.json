@@ -1,0 +1,568 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated hospital user profile, role assignment, and account status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Super Admin",
+            "Department Admin",
+            "Department Head",
+            "Receptionist",
+            "Psychotherapist",
+            "Clinical Psychologist",
+            "Psychiatrist",
+            "Billing Staff",
+            "Pending"
+          ]
+        },
+        "isActive": { "type": "boolean" },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "isActive", "createdAt", "updatedAt"]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Trusted server-verified admin UIDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Psychotherapy department staff and therapist directory record.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "designation": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 100 },
+        "qualification": { "type": "string", "maxLength": 150 },
+        "specialisation": { "type": "string", "maxLength": 150 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "joiningDate": { "type": "string", "maxLength": 20 },
+        "workingHours": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "maxLength": 60 },
+        "isClinical": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["Active", "Inactive", "On Leave"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "fullName", "designation", "department", "email", "role", "isClinical", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Psychotherapy patient master record.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "age": { "type": "number" },
+        "gender": { "type": "string", "maxLength": 40 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 254 },
+        "address": { "type": "string", "maxLength": 300 },
+        "registrationType": { "type": "string", "enum": ["New", "Existing", "Walk-in"] },
+        "registrationDate": { "type": "string", "maxLength": 20 },
+        "reasonForVisit": { "type": "string", "maxLength": 500 },
+        "referralSource": { "type": "string", "maxLength": 120 },
+        "consentStatus": { "type": "string", "enum": ["Consented", "Pending", "Withdrawn"] },
+        "assignedTherapistId": { "type": "string", "maxLength": 64 },
+        "assignedTherapistUid": { "type": "string", "maxLength": 128 },
+        "assignedTherapistName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Active", "Archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "fullName", "phone", "registrationType", "registrationDate", "consentStatus", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PatientEmergencyContact": {
+      "title": "PatientEmergencyContact",
+      "description": "Restricted emergency contact details isolated under patient restricted subcollection.",
+      "type": "object",
+      "properties": {
+        "contactName": { "type": "string", "maxLength": 120 },
+        "relationship": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["contactName", "phone", "updatedBy", "updatedAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Scheduled or walk-in psychotherapy appointment.",
+      "type": "object",
+      "properties": {
+        "appointmentId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 3, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "therapistId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "appointmentDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "consultationType": { "type": "string", "enum": ["New Consultation", "Follow-up", "Individual Therapy", "Group Therapy", "Assessment", "Walk-in"] },
+        "visitType": { "type": "string", "enum": ["SCHEDULED", "WALK_IN"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Scheduled", "Confirmed", "Checked In", "In Progress", "Completed", "Cancelled", "No Show"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appointmentId", "patientId", "patientName", "therapistId", "appointmentDate", "startTime", "endTime", "consultationType", "visitType", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Visit": {
+      "title": "Visit",
+      "description": "Patient visit and walk-in queue record.",
+      "type": "object",
+      "properties": {
+        "visitId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "visitType": { "type": "string", "enum": ["SCHEDULED", "WALK_IN"] },
+        "visitDate": { "type": "string", "maxLength": 20 },
+        "assignedTherapistId": { "type": "string", "maxLength": 64 },
+        "assignedTherapistName": { "type": "string", "maxLength": 120 },
+        "waitingStatus": { "type": "string", "enum": ["Waiting", "With Therapist", "Completed", "Left"] },
+        "reason": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["visitId", "patientId", "patientName", "visitType", "visitDate", "waitingStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Clinical psychological assessment record.",
+      "type": "object",
+      "properties": {
+        "assessmentId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "assessmentDate": { "type": "string", "maxLength": 20 },
+        "assessmentType": { "type": "string", "maxLength": 80 },
+        "instrument": { "type": "string", "maxLength": 60 },
+        "score": { "type": "number" },
+        "interpretation": { "type": "string", "maxLength": 1000 },
+        "clinicalNotes": { "type": "string", "maxLength": 4000 },
+        "reviewDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Draft", "Submitted"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assessmentId", "patientId", "therapistId", "therapistUid", "assessmentDate", "assessmentType", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TreatmentPlan": {
+      "title": "TreatmentPlan",
+      "description": "Structured clinical treatment plan.",
+      "type": "object",
+      "properties": {
+        "planId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "reviewDate": { "type": "string", "maxLength": 20 },
+        "patientConcerns": { "type": "string", "maxLength": 2000 },
+        "shortTermGoals": { "type": "string", "maxLength": 2000 },
+        "longTermGoals": { "type": "string", "maxLength": 2000 },
+        "objectives": { "type": "string", "maxLength": 2000 },
+        "therapyMethods": { "type": "string", "maxLength": 1000 },
+        "interventions": { "type": "string", "maxLength": 2000 },
+        "sessionFrequency": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["Not Started", "In Progress", "Under Review", "Completed", "Discontinued"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["planId", "patientId", "therapistId", "therapistUid", "startDate", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TherapySession": {
+      "title": "TherapySession",
+      "description": "Psychotherapy session record supporting SOAP, DAP, and BIRP formats.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "treatmentPlanId": { "type": "string", "maxLength": 64 },
+        "sessionDate": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "sessionType": { "type": "string", "enum": ["Individual", "Group", "Follow-up", "Online", "Assessment"] },
+        "noteFormat": { "type": "string", "enum": ["SOAP", "DAP", "BIRP"] },
+        "interventionsUsed": { "type": "string", "maxLength": 2000 },
+        "patientResponse": { "type": "string", "maxLength": 2000 },
+        "nextSessionDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Draft", "Completed", "Cancelled"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "patientId", "therapistId", "therapistUid", "sessionDate", "sessionType", "noteFormat", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ClinicalNote": {
+      "title": "ClinicalNote",
+      "description": "Clinical progress notes and observations with draft/finalized workflow and amendment log.",
+      "type": "object",
+      "properties": {
+        "noteId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "noteType": { "type": "string", "enum": ["Progress Note", "Session Note", "Observation", "Review Note", "Discharge Summary"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "status": { "type": "string", "enum": ["Draft", "Finalized"] },
+        "authorId": { "type": "string", "maxLength": 128 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteId", "patientId", "therapistUid", "noteType", "title", "content", "status", "authorId", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Manual hospital billing and payment ledger entry.",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 64 },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "appointmentId": { "type": "string", "maxLength": 64 },
+        "consultationFee": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "balance": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "UPI", "Card", "Bank Transfer", "Other"] },
+        "transactionReference": { "type": "string", "maxLength": 120 },
+        "paymentStatus": { "type": "string", "enum": ["Paid", "Partially Paid", "Unpaid", "Refunded"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "enteredBy": { "type": "string", "maxLength": 128 },
+        "enteredByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["paymentId", "receiptNumber", "patientId", "patientName", "totalAmount", "amountPaid", "balance", "paymentDate", "paymentMethod", "paymentStatus", "enteredBy", "createdAt", "updatedAt"]
+    },
+    "FollowUp": {
+      "title": "FollowUp",
+      "description": "Patient follow-up scheduling and tracking.",
+      "type": "object",
+      "properties": {
+        "followUpId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "followUpDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Pending", "Completed", "Missed", "Rescheduled"] },
+        "remarks": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followUpId", "patientId", "therapistId", "followUpDate", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TherapyGroup": {
+      "title": "TherapyGroup",
+      "description": "Group therapy cohort definition.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "maxLength": 64 },
+        "groupName": { "type": "string", "maxLength": 150 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "therapistName": { "type": "string", "maxLength": 120 },
+        "schedule": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["Active", "Completed", "Paused"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "therapistId", "therapistUid", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GroupSession": {
+      "title": "GroupSession",
+      "description": "Individual session held for a therapy group.",
+      "type": "object",
+      "properties": {
+        "groupSessionId": { "type": "string", "maxLength": 64 },
+        "groupId": { "type": "string", "maxLength": 64 },
+        "groupName": { "type": "string", "maxLength": 150 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "sessionDate": { "type": "string", "maxLength": 20 },
+        "topic": { "type": "string", "maxLength": 200 },
+        "sessionNotes": { "type": "string", "maxLength": 4000 },
+        "groupProgress": { "type": "string", "maxLength": 2000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupSessionId", "groupId", "therapistUid", "sessionDate", "createdBy", "createdAt"]
+    },
+    "GroupAttendance": {
+      "title": "GroupAttendance",
+      "description": "Confidential per-patient attendance record for a group session.",
+      "type": "object",
+      "properties": {
+        "attendanceId": { "type": "string", "maxLength": 64 },
+        "groupSessionId": { "type": "string", "maxLength": 64 },
+        "groupId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "attended": { "type": "boolean" },
+        "recordedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attendanceId", "groupSessionId", "groupId", "patientId", "attended", "recordedBy", "createdAt"]
+    },
+    "PatientDocument": {
+      "title": "PatientDocument",
+      "description": "Metadata for private patient document stored in Firebase Storage.",
+      "type": "object",
+      "properties": {
+        "documentId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "documentCategory": { "type": "string", "enum": ["Consent Form", "Assessment Report", "Clinical Document", "Referral Letter", "Discharge Report", "Other"] },
+        "fileName": { "type": "string", "maxLength": 255 },
+        "contentType": { "type": "string", "maxLength": 120 },
+        "fileSize": { "type": "number" },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "accessClassification": { "type": "string", "enum": ["Clinical Only", "Department Staff", "Restricted Admin"] },
+        "uploadedBy": { "type": "string", "maxLength": 128 },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentId", "patientId", "documentCategory", "fileName", "storagePath", "accessClassification", "uploadedBy", "uploadedAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Patient referral record.",
+      "type": "object",
+      "properties": {
+        "referralId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "referralSource": { "type": "string", "maxLength": 120 },
+        "referredTo": { "type": "string", "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 1000 },
+        "referralDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referralId", "patientId", "referralSource", "referralDate", "createdBy", "createdAt"]
+    },
+    "Discharge": {
+      "title": "Discharge",
+      "description": "Patient clinical discharge summary.",
+      "type": "object",
+      "properties": {
+        "dischargeId": { "type": "string", "maxLength": 64 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "therapistId": { "type": "string", "maxLength": 64 },
+        "therapistUid": { "type": "string", "maxLength": 128 },
+        "dischargeDate": { "type": "string", "maxLength": 20 },
+        "summary": { "type": "string", "maxLength": 6000 },
+        "recommendations": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["Draft", "Finalized"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["dischargeId", "patientId", "therapistUid", "dischargeDate", "summary", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Targeted user notification.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "maxLength": 64 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "message": { "type": "string", "maxLength": 500 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "recipientUid", "title", "message", "isRead", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security and clinical export audit log.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 64 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "maxLength": 60 },
+        "action": { "type": "string", "maxLength": 100 },
+        "resourceType": { "type": "string", "maxLength": 60 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "patientId": { "type": "string", "maxLength": 64 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "actorRole", "action", "resourceType", "resourceId", "timestamp"]
+    },
+    "DepartmentSettings": {
+      "title": "DepartmentSettings",
+      "description": "Psychotherapy department configuration settings.",
+      "type": "object",
+      "properties": {
+        "departmentName": { "type": "string", "maxLength": 150 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "defaultAppointmentDuration": { "type": "number" },
+        "defaultConsultationFee": { "type": "number" },
+        "patientIdPrefix": { "type": "string", "maxLength": 16 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["departmentName", "defaultAppointmentDuration", "defaultConsultationFee", "patientIdPrefix", "updatedBy", "updatedAt"]
+    },
+    "StaffInvite": {
+      "title": "StaffInvite",
+      "description": "Admin-issued staff role assignment keyed by lowercase email.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "staffId": { "type": "string", "maxLength": 64 },
+        "role": { "type": "string", "maxLength": 60 },
+        "isActive": { "type": "boolean" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "staffId", "role", "isActive", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "User role profiles and activation states."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Trusted administrator UIDs."
+    },
+    "/staffInvites/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/StaffInvite" },
+      "description": "Pre-authorized staff role assignments issued by administrators."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Department staff and therapist directory."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Registered patients."
+    },
+    "/patients/{patientId}/restricted/emergency": {
+      "schema": { "$ref": "#/entities/PatientEmergencyContact" },
+      "description": "Restricted emergency contact subcollection for patients."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled and walk-in appointments."
+    },
+    "/visits/{visitId}": {
+      "schema": { "$ref": "#/entities/Visit" },
+      "description": "Patient visits and walk-in waiting queue."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Psychological assessments (PHQ-9, GAD-7, clinical intake)."
+    },
+    "/treatmentPlans/{planId}": {
+      "schema": { "$ref": "#/entities/TreatmentPlan" },
+      "description": "Clinical treatment plans."
+    },
+    "/therapySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TherapySession" },
+      "description": "Therapy session logs (SOAP/DAP/BIRP)."
+    },
+    "/clinicalNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ClinicalNote" },
+      "description": "Clinical progress notes and finalized amendment records."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Manual payment and billing ledger."
+    },
+    "/followUps/{followUpId}": {
+      "schema": { "$ref": "#/entities/FollowUp" },
+      "description": "Follow-up scheduling and status."
+    },
+    "/therapyGroups/{groupId}": {
+      "schema": { "$ref": "#/entities/TherapyGroup" },
+      "description": "Group therapy cohorts."
+    },
+    "/groupSessions/{groupSessionId}": {
+      "schema": { "$ref": "#/entities/GroupSession" },
+      "description": "Group therapy session records."
+    },
+    "/groupAttendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/GroupAttendance" },
+      "description": "Individual group session attendance."
+    },
+    "/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/PatientDocument" },
+      "description": "Metadata for private patient documents in Firebase Storage."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "External and internal patient referrals."
+    },
+    "/discharges/{dischargeId}": {
+      "schema": { "$ref": "#/entities/Discharge" },
+      "description": "Discharge summaries."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security, export, and amendment audit log."
+    },
+    "/departmentSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/DepartmentSettings" },
+      "description": "Department-wide clinical and operational settings."
+    }
+  }
+}

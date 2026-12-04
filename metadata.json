@@ -1,0 +1,8 @@
+{
+  "name": "PsychoCare – Psychotherapy Department Management System",
+  "description": "Hospital Psychotherapy Department Management System for patient registration, appointments, clinical assessments, treatment plans, therapy sessions, manual billing, and department analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,107 @@
+/**
+ * PsychoCare Firestore Security Rules Verification Specification
+ * Covers the "Dirty Dozen" adversarial payloads defined in security_spec.md.
+ */
+
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '1. Self-Privilege Escalation on /users/{uid}',
+    collection: 'users',
+    operation: 'create',
+    actor: { uid: 'attacker_1', email: 'attacker@hospital.org', email_verified: true },
+    payload: {
+      uid: 'attacker_1',
+      email: 'attacker@hospital.org',
+      displayName: 'Attacker',
+      role: 'Super Admin',
+      isActive: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Role Tampering on /users/{uid} update',
+    collection: 'users',
+    operation: 'update',
+    actor: { uid: 'rec_1', role: 'Receptionist', email_verified: true },
+    payload: { role: 'Department Admin' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Unverified Email Spoofing',
+    collection: 'patients',
+    operation: 'create',
+    actor: { uid: 'spoof_1', email: 'harivasan133@gmail.com', email_verified: false },
+    payload: { patientId: 'PC-2026-0001', fullName: 'Test Patient' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Shadow Field Injection on /patients/{id}',
+    collection: 'patients',
+    operation: 'create',
+    actor: { uid: 'rec_1', role: 'Receptionist', email_verified: true },
+    payload: { patientId: 'PC-2026-0002', fullName: 'Jane Doe', isVerifiedAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Receptionist Clinical Notes Snooping',
+    collection: 'clinicalNotes',
+    operation: 'list',
+    actor: { uid: 'rec_1', role: 'Receptionist', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Billing Staff Treatment Plan Modification',
+    collection: 'treatmentPlans',
+    operation: 'create',
+    actor: { uid: 'bill_1', role: 'Billing Staff', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Cross-Therapist Session Read',
+    collection: 'therapySessions',
+    operation: 'get',
+    actor: { uid: 'therapist_a', role: 'Psychotherapist', email_verified: true },
+    targetOwnerUid: 'therapist_b',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Negative / Overpaid Billing Fraud',
+    collection: 'payments',
+    operation: 'create',
+    actor: { uid: 'bill_1', role: 'Billing Staff', email_verified: true },
+    payload: { totalAmount: 1000, amountPaid: 1500, balance: -500 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Audit Log Deletion',
+    collection: 'auditLogs',
+    operation: 'delete',
+    actor: { uid: 'admin_1', role: 'Super Admin', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Finalized Clinical Note Silent Overwrite',
+    collection: 'clinicalNotes',
+    operation: 'update',
+    actor: { uid: 'therapist_a', role: 'Psychotherapist', email_verified: true },
+    existingStatus: 'Finalized',
+    payload: { content: 'Silently altered text without amendment record' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. ID Poisoning / Resource Exhaustion',
+    collection: 'patients',
+    operation: 'create',
+    docId: 'A'.repeat(500),
+    actor: { uid: 'rec_1', role: 'Receptionist', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Client Timestamp Backdating',
+    collection: 'appointments',
+    operation: 'create',
+    actor: { uid: 'rec_1', role: 'Receptionist', email_verified: true },
+    payload: { createdAt: '1999-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+];

@@ -1,0 +1,972 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidEmailKey(emailKey) {
+      return emailKey is string && emailKey.size() > 3 && emailKey.size() <= 254;
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email in ['harivasan133@gmail.com', 'psychocare@gamil.com'];
+    }
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function isActiveUser() {
+      return isVerified() && userDocExists() && userDoc().isActive == true;
+    }
+    function userRole() {
+      return userDoc().role;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (userDocExists() && userDoc().isActive == true && userDoc().role in ['Super Admin', 'Department Admin'])
+      );
+    }
+    function isDepartmentHead() {
+      return isActiveUser() && userRole() == 'Department Head';
+    }
+    function isReceptionist() {
+      return isActiveUser() && userRole() == 'Receptionist';
+    }
+    function isClinician() {
+      return isActiveUser() && userRole() in ['Psychotherapist', 'Clinical Psychologist', 'Psychiatrist'];
+    }
+    function isBillingStaff() {
+      return isActiveUser() && userRole() == 'Billing Staff';
+    }
+    function isActiveStaff() {
+      return isAdmin() || isDepartmentHead() || isReceptionist() || isClinician() || isBillingStaff();
+    }
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+    function optStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // Connection health check document
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // Validation Blueprints
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'isActive', 'staffId', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in ['Super Admin', 'Department Admin', 'Department Head', 'Receptionist', 'Psychotherapist', 'Clinical Psychologist', 'Psychiatrist', 'Billing Staff', 'Pending']
+        && data.isActive is bool
+        && optStr(data, 'staffId', 64)
+        && optStr(data, 'photoURL', 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRegistry(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffInvite(data) {
+      return data.keys().hasAll(['email', 'staffId', 'role', 'isActive', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'staffId', 'role', 'isActive', 'grantedBy', 'createdAt'])
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && isValidId(data.staffId)
+        && data.role in ['Super Admin', 'Department Admin', 'Department Head', 'Receptionist', 'Psychotherapist', 'Clinical Psychologist', 'Psychiatrist', 'Billing Staff']
+        && data.isActive is bool
+        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['staffId', 'fullName', 'designation', 'department', 'email', 'role', 'isClinical', 'accountStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['staffId', 'uid', 'fullName', 'designation', 'department', 'qualification', 'specialisation', 'phone', 'email', 'joiningDate', 'workingHours', 'role', 'isClinical', 'permissions', 'accountStatus', 'leaveDates', 'createdAt', 'updatedAt'])
+        && isValidId(data.staffId)
+        && optStr(data, 'uid', 128)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 100
+        && optStr(data, 'qualification', 150)
+        && optStr(data, 'specialisation', 150)
+        && optStr(data, 'phone', 24)
+        && data.email is string && data.email.size() > 3 && data.email.size() <= 254
+        && optStr(data, 'joiningDate', 20)
+        && optStr(data, 'workingHours', 100)
+        && data.role in ['Super Admin', 'Department Admin', 'Department Head', 'Receptionist', 'Psychotherapist', 'Clinical Psychologist', 'Psychiatrist', 'Billing Staff']
+        && data.isClinical is bool
+        && (!('permissions' in data) || (data.permissions is list && data.permissions.size() <= 30 && (data.permissions.size() == 0 || data.permissions[0] is string)))
+        && data.accountStatus in ['Active', 'Inactive', 'On Leave']
+        && (!('leaveDates' in data) || (data.leaveDates is list && data.leaveDates.size() <= 50 && (data.leaveDates.size() == 0 || data.leaveDates[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCounter(data) {
+      return data.keys().hasAll(['value', 'updatedAt'])
+        && data.keys().hasOnly(['value', 'prefix', 'updatedAt'])
+        && data.value is int && data.value >= 0
+        && optStr(data, 'prefix', 20)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPatient(data) {
+      return data.keys().hasAll(['patientId', 'fullName', 'phone', 'registrationType', 'registrationDate', 'consentStatus', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['patientId', 'fullName', 'dateOfBirth', 'age', 'gender', 'phone', 'email', 'address', 'registrationType', 'registrationDate', 'reasonForVisit', 'referralSource', 'consentStatus', 'assignedTherapistId', 'assignedTherapistUid', 'assignedTherapistName', 'medicalHistorySummary', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.patientId)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && optStr(data, 'dateOfBirth', 20)
+        && (!('age' in data) || data.age == null || (data.age is number && data.age >= 0 && data.age <= 130))
+        && optStr(data, 'gender', 40)
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && optStr(data, 'email', 254)
+        && optStr(data, 'address', 300)
+        && data.registrationType in ['New', 'Existing', 'Walk-in']
+        && data.registrationDate is string && data.registrationDate.size() >= 8 && data.registrationDate.size() <= 20
+        && optStr(data, 'reasonForVisit', 500)
+        && optStr(data, 'referralSource', 120)
+        && data.consentStatus in ['Consented', 'Pending', 'Withdrawn']
+        && optStr(data, 'assignedTherapistId', 64)
+        && optStr(data, 'assignedTherapistUid', 128)
+        && optStr(data, 'assignedTherapistName', 120)
+        && optStr(data, 'medicalHistorySummary', 4000)
+        && data.status in ['Active', 'Archived']
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEmergencyContact(data) {
+      return data.keys().hasAll(['contactName', 'phone', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['contactName', 'relationship', 'phone', 'updatedBy', 'updatedAt'])
+        && data.contactName is string && data.contactName.size() >= 1 && data.contactName.size() <= 120
+        && optStr(data, 'relationship', 60)
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppointment(data) {
+      return data.keys().hasAll(['appointmentId', 'patientId', 'patientName', 'therapistId', 'appointmentDate', 'startTime', 'endTime', 'consultationType', 'visitType', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['appointmentId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'appointmentDate', 'startTime', 'endTime', 'consultationType', 'visitType', 'reason', 'notes', 'status', 'slotKey', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.appointmentId)
+        && isValidId(data.patientId)
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120
+        && isValidId(data.therapistId)
+        && optStr(data, 'therapistUid', 128)
+        && optStr(data, 'therapistName', 120)
+        && data.appointmentDate is string && data.appointmentDate.size() >= 8 && data.appointmentDate.size() <= 20
+        && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10
+        && data.consultationType in ['New Consultation', 'Follow-up', 'Individual Therapy', 'Group Therapy', 'Assessment', 'Walk-in']
+        && data.visitType in ['SCHEDULED', 'WALK_IN']
+        && optStr(data, 'reason', 500)
+        && optStr(data, 'notes', 1000)
+        && data.status in ['Scheduled', 'Confirmed', 'Checked In', 'In Progress', 'Completed', 'Cancelled', 'No Show']
+        && optStr(data, 'slotKey', 160)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTherapistSlot(data) {
+      return data.keys().hasAll(['appointmentId', 'therapistId', 'appointmentDate', 'startTime', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['appointmentId', 'therapistId', 'appointmentDate', 'startTime', 'createdBy', 'createdAt'])
+        && isValidId(data.appointmentId)
+        && isValidId(data.therapistId)
+        && data.appointmentDate is string && data.appointmentDate.size() <= 20
+        && data.startTime is string && data.startTime.size() <= 10
+        && data.createdBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVisit(data) {
+      return data.keys().hasAll(['visitId', 'patientId', 'patientName', 'visitType', 'visitDate', 'waitingStatus', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['visitId', 'patientId', 'patientName', 'visitType', 'visitDate', 'assignedTherapistId', 'assignedTherapistUid', 'assignedTherapistName', 'waitingStatus', 'appointmentId', 'reason', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.visitId)
+        && isValidId(data.patientId)
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120
+        && data.visitType in ['SCHEDULED', 'WALK_IN']
+        && data.visitDate is string && data.visitDate.size() <= 20
+        && optStr(data, 'assignedTherapistId', 64)
+        && optStr(data, 'assignedTherapistUid', 128)
+        && optStr(data, 'assignedTherapistName', 120)
+        && data.waitingStatus in ['Waiting', 'With Therapist', 'Completed', 'Left']
+        && optStr(data, 'appointmentId', 64)
+        && optStr(data, 'reason', 500)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['assessmentId', 'patientId', 'therapistId', 'therapistUid', 'assessmentDate', 'assessmentType', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['assessmentId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'assessmentDate', 'assessmentType', 'instrument', 'responses', 'score', 'interpretation', 'clinicalObservations', 'clinicalNotes', 'reviewDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.assessmentId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && isValidId(data.therapistId)
+        && isValidId(data.therapistUid)
+        && optStr(data, 'therapistName', 120)
+        && data.assessmentDate is string && data.assessmentDate.size() <= 20
+        && data.assessmentType is string && data.assessmentType.size() <= 80
+        && optStr(data, 'instrument', 60)
+        && (!('responses' in data) || data.responses is map)
+        && (!('score' in data) || data.score == null || (data.score is number && data.score >= 0 && data.score <= 200))
+        && optStr(data, 'interpretation', 1000)
+        && optStr(data, 'clinicalObservations', 4000)
+        && optStr(data, 'clinicalNotes', 4000)
+        && optStr(data, 'reviewDate', 20)
+        && data.status in ['Draft', 'Submitted']
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTreatmentPlan(data) {
+      return data.keys().hasAll(['planId', 'patientId', 'therapistId', 'therapistUid', 'startDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['planId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'creationDate', 'startDate', 'reviewDate', 'patientConcerns', 'shortTermGoals', 'longTermGoals', 'objectives', 'therapyMethods', 'interventions', 'sessionFrequency', 'progressNotes', 'reviewHistory', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.planId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && isValidId(data.therapistId)
+        && isValidId(data.therapistUid)
+        && optStr(data, 'therapistName', 120)
+        && optStr(data, 'creationDate', 20)
+        && data.startDate is string && data.startDate.size() <= 20
+        && optStr(data, 'reviewDate', 20)
+        && optStr(data, 'patientConcerns', 2000)
+        && optStr(data, 'shortTermGoals', 2000)
+        && optStr(data, 'longTermGoals', 2000)
+        && optStr(data, 'objectives', 2000)
+        && optStr(data, 'therapyMethods', 1000)
+        && optStr(data, 'interventions', 2000)
+        && optStr(data, 'sessionFrequency', 100)
+        && optStr(data, 'progressNotes', 4000)
+        && (!('reviewHistory' in data) || (data.reviewHistory is list && data.reviewHistory.size() <= 50 && (data.reviewHistory.size() == 0 || data.reviewHistory[0] is map)))
+        && data.status in ['Not Started', 'In Progress', 'Under Review', 'Completed', 'Discontinued']
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTherapySession(data) {
+      return data.keys().hasAll(['sessionId', 'patientId', 'therapistId', 'therapistUid', 'sessionDate', 'sessionType', 'noteFormat', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'treatmentPlanId', 'sessionDate', 'startTime', 'endTime', 'sessionType', 'noteFormat', 'structuredNotes', 'sessionObservations', 'interventionsUsed', 'patientResponse', 'nextSessionDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.sessionId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && isValidId(data.therapistId)
+        && isValidId(data.therapistUid)
+        && optStr(data, 'therapistName', 120)
+        && optStr(data, 'treatmentPlanId', 64)
+        && data.sessionDate is string && data.sessionDate.size() <= 20
+        && optStr(data, 'startTime', 10)
+        && optStr(data, 'endTime', 10)
+        && data.sessionType in ['Individual', 'Group', 'Follow-up', 'Online', 'Assessment']
+        && data.noteFormat in ['SOAP', 'DAP', 'BIRP']
+        && (!('structuredNotes' in data) || data.structuredNotes is map)
+        && optStr(data, 'sessionObservations', 4000)
+        && optStr(data, 'interventionsUsed', 2000)
+        && optStr(data, 'patientResponse', 2000)
+        && optStr(data, 'nextSessionDate', 20)
+        && data.status in ['Draft', 'Completed', 'Cancelled']
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClinicalNote(data) {
+      return data.keys().hasAll(['noteId', 'patientId', 'therapistUid', 'noteType', 'title', 'content', 'status', 'authorId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['noteId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'noteType', 'title', 'content', 'status', 'authorId', 'authorName', 'amendments', 'finalizedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.noteId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && optStr(data, 'therapistId', 64)
+        && isValidId(data.therapistUid)
+        && data.noteType in ['Progress Note', 'Session Note', 'Observation', 'Review Note', 'Discharge Summary']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 8000
+        && data.status in ['Draft', 'Finalized']
+        && data.authorId is string && data.authorId.size() <= 128
+        && optStr(data, 'authorName', 120)
+        && (!('amendments' in data) || (data.amendments is list && data.amendments.size() <= 50 && (data.amendments.size() == 0 || data.amendments[0] is map)))
+        && (!('finalizedAt' in data) || data.finalizedAt == null || data.finalizedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['paymentId', 'receiptNumber', 'patientId', 'patientName', 'totalAmount', 'amountPaid', 'balance', 'paymentDate', 'paymentMethod', 'paymentStatus', 'enteredBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['paymentId', 'receiptNumber', 'patientId', 'patientName', 'appointmentId', 'consultationFee', 'totalAmount', 'amountPaid', 'balance', 'paymentDate', 'paymentMethod', 'transactionReference', 'paymentStatus', 'remarks', 'paymentHistory', 'refundRecord', 'enteredBy', 'enteredByName', 'createdAt', 'updatedAt'])
+        && isValidId(data.paymentId)
+        && isValidId(data.receiptNumber)
+        && isValidId(data.patientId)
+        && data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 120
+        && optStr(data, 'appointmentId', 64)
+        && (!('consultationFee' in data) || (data.consultationFee is number && data.consultationFee >= 0))
+        && data.totalAmount is number && data.totalAmount >= 0
+        && data.amountPaid is number && data.amountPaid >= 0 && data.amountPaid <= data.totalAmount
+        && data.balance is number && data.balance >= 0 && data.balance <= data.totalAmount
+        && (data.totalAmount - data.amountPaid - data.balance) <= 0.01
+        && (data.totalAmount - data.amountPaid - data.balance) >= -0.01
+        && data.paymentDate is string && data.paymentDate.size() >= 8 && data.paymentDate.size() <= 20
+        && data.paymentMethod in ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Other']
+        && optStr(data, 'transactionReference', 120)
+        && data.paymentStatus in ['Paid', 'Partially Paid', 'Unpaid', 'Refunded']
+        && optStr(data, 'remarks', 500)
+        && (!('paymentHistory' in data) || (data.paymentHistory is list && data.paymentHistory.size() <= 50 && (data.paymentHistory.size() == 0 || data.paymentHistory[0] is map)))
+        && (!('refundRecord' in data) || data.refundRecord == null || data.refundRecord is map)
+        && data.enteredBy is string && data.enteredBy.size() <= 128
+        && optStr(data, 'enteredByName', 120)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFollowUp(data) {
+      return data.keys().hasAll(['followUpId', 'patientId', 'therapistId', 'followUpDate', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['followUpId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'previousAppointmentId', 'nextAppointmentId', 'followUpDate', 'status', 'remarks', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.followUpId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && isValidId(data.therapistId)
+        && optStr(data, 'therapistUid', 128)
+        && optStr(data, 'therapistName', 120)
+        && optStr(data, 'previousAppointmentId', 64)
+        && optStr(data, 'nextAppointmentId', 64)
+        && data.followUpDate is string && data.followUpDate.size() <= 20
+        && data.status in ['Pending', 'Completed', 'Missed', 'Rescheduled']
+        && optStr(data, 'remarks', 1000)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTherapyGroup(data) {
+      return data.keys().hasAll(['groupId', 'groupName', 'therapistId', 'therapistUid', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['groupId', 'groupName', 'therapistId', 'therapistUid', 'therapistName', 'schedule', 'maxParticipants', 'participantIds', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.groupId)
+        && data.groupName is string && data.groupName.size() >= 2 && data.groupName.size() <= 150
+        && isValidId(data.therapistId)
+        && isValidId(data.therapistUid)
+        && optStr(data, 'therapistName', 120)
+        && optStr(data, 'schedule', 150)
+        && (!('maxParticipants' in data) || (data.maxParticipants is number && data.maxParticipants >= 2 && data.maxParticipants <= 50))
+        && (!('participantIds' in data) || (data.participantIds is list && data.participantIds.size() <= 50 && (data.participantIds.size() == 0 || data.participantIds[0] is string)))
+        && data.status in ['Active', 'Completed', 'Paused']
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGroupSession(data) {
+      return data.keys().hasAll(['groupSessionId', 'groupId', 'therapistUid', 'sessionDate', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['groupSessionId', 'groupId', 'groupName', 'therapistUid', 'sessionDate', 'topic', 'sessionNotes', 'groupProgress', 'createdBy', 'createdAt'])
+        && isValidId(data.groupSessionId)
+        && isValidId(data.groupId)
+        && optStr(data, 'groupName', 150)
+        && isValidId(data.therapistUid)
+        && data.sessionDate is string && data.sessionDate.size() <= 20
+        && optStr(data, 'topic', 200)
+        && optStr(data, 'sessionNotes', 4000)
+        && optStr(data, 'groupProgress', 2000)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGroupAttendance(data) {
+      return data.keys().hasAll(['attendanceId', 'groupSessionId', 'groupId', 'patientId', 'attended', 'recordedBy', 'createdAt'])
+        && data.keys().hasOnly(['attendanceId', 'groupSessionId', 'groupId', 'patientId', 'patientName', 'therapistUid', 'attended', 'notes', 'recordedBy', 'createdAt'])
+        && isValidId(data.attendanceId)
+        && isValidId(data.groupSessionId)
+        && isValidId(data.groupId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && optStr(data, 'therapistUid', 128)
+        && data.attended is bool
+        && optStr(data, 'notes', 500)
+        && data.recordedBy is string && data.recordedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPatientDocument(data) {
+      return data.keys().hasAll(['documentId', 'patientId', 'documentCategory', 'fileName', 'storagePath', 'accessClassification', 'uploadedBy', 'uploadedAt'])
+        && data.keys().hasOnly(['documentId', 'patientId', 'patientName', 'documentCategory', 'fileName', 'contentType', 'fileSize', 'storagePath', 'accessClassification', 'uploadedBy', 'uploadedByName', 'uploadedAt'])
+        && isValidId(data.documentId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && data.documentCategory in ['Consent Form', 'Assessment Report', 'Clinical Document', 'Referral Letter', 'Discharge Report', 'Other']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && optStr(data, 'contentType', 120)
+        && (!('fileSize' in data) || (data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 10485760))
+        && data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 500
+        && data.accessClassification in ['Clinical Only', 'Department Staff', 'Restricted Admin']
+        && data.uploadedBy is string && data.uploadedBy.size() <= 128
+        && optStr(data, 'uploadedByName', 120)
+        && data.uploadedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referralId', 'patientId', 'referralSource', 'referralDate', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly(['referralId', 'patientId', 'patientName', 'referralSource', 'referredBy', 'referredTo', 'reason', 'referralDate', 'status', 'createdBy', 'createdAt'])
+        && isValidId(data.referralId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && data.referralSource is string && data.referralSource.size() <= 120
+        && optStr(data, 'referredBy', 120)
+        && optStr(data, 'referredTo', 120)
+        && optStr(data, 'reason', 1000)
+        && data.referralDate is string && data.referralDate.size() <= 20
+        && optStr(data, 'status', 40)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDischarge(data) {
+      return data.keys().hasAll(['dischargeId', 'patientId', 'therapistUid', 'dischargeDate', 'summary', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['dischargeId', 'patientId', 'patientName', 'therapistId', 'therapistUid', 'therapistName', 'dischargeDate', 'summary', 'recommendations', 'followUpPlan', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.dischargeId)
+        && isValidId(data.patientId)
+        && optStr(data, 'patientName', 120)
+        && optStr(data, 'therapistId', 64)
+        && isValidId(data.therapistUid)
+        && optStr(data, 'therapistName', 120)
+        && data.dischargeDate is string && data.dischargeDate.size() <= 20
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 6000
+        && optStr(data, 'recommendations', 3000)
+        && optStr(data, 'followUpPlan', 2000)
+        && data.status in ['Draft', 'Finalized']
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['notificationId', 'recipientUid', 'title', 'message', 'isRead', 'createdAt'])
+        && data.keys().hasOnly(['notificationId', 'recipientUid', 'recipientRole', 'title', 'message', 'type', 'isRead', 'relatedPath', 'createdAt'])
+        && isValidId(data.notificationId)
+        && isValidId(data.recipientUid)
+        && optStr(data, 'recipientRole', 60)
+        && data.title is string && data.title.size() <= 150
+        && data.message is string && data.message.size() <= 500
+        && optStr(data, 'type', 40)
+        && data.isRead is bool
+        && optStr(data, 'relatedPath', 120)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['logId', 'actorUid', 'actorRole', 'action', 'resourceType', 'resourceId', 'timestamp'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'actorEmail', 'actorRole', 'action', 'resourceType', 'resourceId', 'patientId', 'details', 'timestamp'])
+        && isValidId(data.logId)
+        && data.actorUid == request.auth.uid
+        && optStr(data, 'actorEmail', 254)
+        && data.actorRole is string && data.actorRole.size() <= 60
+        && data.action is string && data.action.size() <= 100
+        && data.resourceType is string && data.resourceType.size() <= 60
+        && data.resourceId is string && data.resourceId.size() <= 128
+        && optStr(data, 'patientId', 64)
+        && optStr(data, 'details', 1000)
+        && data.timestamp == request.time;
+    }
+
+    function isValidDepartmentSettings(data) {
+      return data.keys().hasAll(['departmentName', 'defaultAppointmentDuration', 'defaultConsultationFee', 'patientIdPrefix', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['settingId', 'departmentName', 'contactPhone', 'contactEmail', 'address', 'defaultAppointmentDuration', 'defaultConsultationFee', 'paymentMethods', 'patientIdPrefix', 'appointmentStatuses', 'assessmentCategories', 'treatmentCategories', 'notificationPreferences', 'updatedBy', 'updatedAt'])
+        && optStr(data, 'settingId', 64)
+        && data.departmentName is string && data.departmentName.size() >= 2 && data.departmentName.size() <= 150
+        && optStr(data, 'contactPhone', 40)
+        && optStr(data, 'contactEmail', 254)
+        && optStr(data, 'address', 300)
+        && data.defaultAppointmentDuration is number && data.defaultAppointmentDuration >= 10 && data.defaultAppointmentDuration <= 240
+        && data.defaultConsultationFee is number && data.defaultConsultationFee >= 0 && data.defaultConsultationFee <= 100000
+        && data.patientIdPrefix is string && data.patientIdPrefix.size() >= 1 && data.patientIdPrefix.size() <= 16
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    // 1. Users
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || isDepartmentHead();
+      allow create: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isBootstrappedAdmin() && userId == request.auth.uid && incoming().uid == request.auth.uid) ||
+          (userId == request.auth.uid && incoming().uid == request.auth.uid
+            && exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email))
+            && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.role == incoming().role
+            && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.isActive == incoming().isActive) ||
+          (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'Pending' && incoming().isActive == false)
+        );
+      allow update: if isValidId(userId) && isVerified() && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().isActive == existing().isActive
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    // 2. Admins Registry
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isVerified() && isValidAdminRegistry(incoming())
+        && incoming().createdAt == request.time
+        && (isAdmin() || (isBootstrappedAdmin() && adminId == request.auth.uid && incoming().uid == request.auth.uid));
+      allow update, delete: if isAdmin();
+    }
+
+    // 2b. Pre-authorized Staff Invites
+    match /staffInvites/{inviteEmail} {
+      allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isVerified() && request.auth.token.email == inviteEmail));
+      allow list: if isAdmin();
+      allow create, update: if isValidEmailKey(inviteEmail) && isAdmin() && isValidStaffInvite(incoming())
+        && incoming().createdAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // 3. Staff & Therapist Directory
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(staffId) && isAdmin() && isValidStaffMember(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaffMember(incoming())
+        && incoming().staffId == existing().staffId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
+    // 4. Atomic Counters
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && isActiveStaff();
+      allow list: if false;
+      allow create: if isValidId(counterId) && isActiveStaff() && isValidCounter(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(counterId) && isActiveStaff() && isValidCounter(incoming())
+        && incoming().value == existing().value + 1
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['value', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 5. Patients & Restricted Emergency Contact Subcollection
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(patientId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidPatient(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(patientId) && isValidPatient(incoming())
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((isReceptionist() || isClinician()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'fullName', 'dateOfBirth', 'age', 'gender', 'phone', 'email', 'address',
+            'reasonForVisit', 'referralSource', 'consentStatus', 'assignedTherapistId',
+            'assignedTherapistUid', 'assignedTherapistName', 'medicalHistorySummary', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin();
+
+      match /restricted/emergency {
+        allow get: if isValidId(patientId) && (isAdmin() || isDepartmentHead() || isClinician() || isReceptionist());
+        allow list: if false;
+        allow create, update: if isValidId(patientId) && (isAdmin() || isReceptionist() || isClinician())
+          && isValidEmergencyContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // 6. Appointments & Therapist Slot Locks
+    match /appointments/{appointmentId} {
+      allow get: if isValidId(appointmentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(appointmentId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidAppointment(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(appointmentId) && isValidAppointment(incoming())
+        && incoming().appointmentId == existing().appointmentId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((isReceptionist() || isClinician()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'therapistId', 'therapistUid', 'therapistName', 'appointmentDate', 'startTime', 'endTime',
+            'consultationType', 'reason', 'notes', 'status', 'slotKey', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /therapistSlots/{slotId} {
+      allow get: if isValidId(slotId) && isActiveStaff();
+      allow list: if false;
+      allow create: if isValidId(slotId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidTherapistSlot(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(slotId) && (isAdmin() || isReceptionist() || isClinician());
+    }
+
+    // 7. Visits & Walk-in Waiting Queue
+    match /visits/{visitId} {
+      allow get: if isValidId(visitId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(visitId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidVisit(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(visitId) && isValidVisit(incoming())
+        && incoming().visitId == existing().visitId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((isReceptionist() || isClinician()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'assignedTherapistId', 'assignedTherapistUid', 'assignedTherapistName', 'waitingStatus', 'appointmentId', 'reason', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 8. Psychological Assessments (Clinical Confidentiality)
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(assessmentId) && (isAdmin() || isClinician())
+        && isValidAssessment(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(assessmentId) && isValidAssessment(incoming())
+        && incoming().assessmentId == existing().assessmentId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isClinician() && existing().therapistUid == request.auth.uid && existing().status != 'Submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'assessmentDate', 'assessmentType', 'instrument', 'responses', 'score', 'interpretation',
+              'clinicalObservations', 'clinicalNotes', 'reviewDate', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 9. Treatment Plans (Clinical Confidentiality)
+    match /treatmentPlans/{planId} {
+      allow get: if isValidId(planId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(planId) && (isAdmin() || isClinician())
+        && isValidTreatmentPlan(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(planId) && isValidTreatmentPlan(incoming())
+        && incoming().planId == existing().planId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isClinician() && existing().therapistUid == request.auth.uid
+            && existing().status in ['Not Started', 'In Progress', 'Under Review']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'reviewDate', 'patientConcerns', 'shortTermGoals', 'longTermGoals', 'objectives',
+              'therapyMethods', 'interventions', 'sessionFrequency', 'progressNotes', 'reviewHistory', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 10. Therapy Sessions (Clinical Confidentiality)
+    match /therapySessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(sessionId) && (isAdmin() || isClinician())
+        && isValidTherapySession(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId) && isValidTherapySession(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isClinician() && existing().therapistUid == request.auth.uid && existing().status == 'Draft'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'treatmentPlanId', 'sessionDate', 'startTime', 'endTime', 'sessionType', 'noteFormat',
+              'structuredNotes', 'sessionObservations', 'interventionsUsed', 'patientResponse', 'nextSessionDate', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 11. Clinical Notes (Amendment Integrity & Confidentiality)
+    match /clinicalNotes/{noteId} {
+      allow get: if isValidId(noteId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(noteId) && (isAdmin() || isClinician())
+        && isValidClinicalNote(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noteId) && isValidClinicalNote(incoming())
+        && incoming().noteId == existing().noteId
+        && incoming().patientId == existing().patientId
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (isClinician() && existing().therapistUid == request.auth.uid && (
+            (existing().status == 'Draft' && incoming().diff(existing()).affectedKeys().hasOnly(['noteType', 'title', 'content', 'status', 'finalizedAt', 'updatedAt'])) ||
+            (existing().status == 'Finalized'
+              && incoming().status == 'Finalized'
+              && 'amendments' in incoming()
+              && (!('amendments' in existing()) || incoming().amendments.size() == existing().amendments.size() + 1)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'amendments', 'updatedAt']))
+          ))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 12. Manual Billing & Payments
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isAdmin() || isDepartmentHead() || isReceptionist() || isBillingStaff());
+      allow list: if isAdmin() || isDepartmentHead() || isReceptionist() || isBillingStaff();
+      allow create: if isValidId(paymentId) && (isAdmin() || isReceptionist() || isBillingStaff())
+        && isValidPayment(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().enteredBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId) && isValidPayment(incoming())
+        && incoming().paymentId == existing().paymentId
+        && incoming().receiptNumber == existing().receiptNumber
+        && incoming().patientId == existing().patientId
+        && incoming().enteredBy == existing().enteredBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((isReceptionist() || isBillingStaff())
+            && existing().paymentStatus != 'Refunded'
+            && incoming().paymentStatus != 'Refunded'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'amountPaid', 'balance', 'paymentDate', 'paymentMethod', 'transactionReference', 'paymentStatus', 'remarks', 'paymentHistory', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // 13. Follow-ups
+    match /followUps/{followUpId} {
+      allow get: if isValidId(followUpId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(followUpId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidFollowUp(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(followUpId) && isValidFollowUp(incoming())
+        && incoming().followUpId == existing().followUpId
+        && incoming().patientId == existing().patientId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((isReceptionist() || isClinician()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'nextAppointmentId', 'followUpDate', 'status', 'remarks', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 14. Group Therapy, Group Sessions & Confidential Attendance
+    match /therapyGroups/{groupId} {
+      allow get: if isValidId(groupId) && (isAdmin() || isDepartmentHead() || isClinician());
+      allow list: if isAdmin() || isDepartmentHead() || isClinician();
+      allow create: if isValidId(groupId) && (isAdmin() || isClinician())
+        && isValidTherapyGroup(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(groupId) && isValidTherapyGroup(incoming())
+        && incoming().groupId == existing().groupId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow delete: if isAdmin();
+    }
+
+    match /groupSessions/{groupSessionId} {
+      allow get: if isValidId(groupSessionId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(groupSessionId) && (isAdmin() || isClinician())
+        && isValidGroupSession(incoming())
+        && exists(/databases/$(database)/documents/therapyGroups/$(incoming().groupId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() || (isClinician() && existing().therapistUid == request.auth.uid && isValidGroupSession(incoming()));
+      allow delete: if isAdmin();
+    }
+
+    match /groupAttendance/{attendanceId} {
+      allow get: if isValidId(attendanceId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(attendanceId) && (isAdmin() || isClinician())
+        && isValidGroupAttendance(incoming())
+        && incoming().recordedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() || (isClinician() && existing().therapistUid == request.auth.uid && isValidGroupAttendance(incoming()));
+      allow delete: if isAdmin();
+    }
+
+    // 15. Patient Documents Metadata
+    match /documents/{documentId} {
+      allow get: if isValidId(documentId) && (
+        isAdmin() || isDepartmentHead() || isClinician() ||
+        ((isReceptionist() || isBillingStaff()) && existing().accessClassification == 'Department Staff')
+      );
+      allow list: if isAdmin() || isDepartmentHead() || isClinician() || ((isReceptionist() || isBillingStaff()) && resource.data.accessClassification == 'Department Staff');
+      allow create: if isValidId(documentId) && (isAdmin() || isClinician() || isReceptionist())
+        && isValidPatientDocument(incoming())
+        && exists(/databases/$(database)/documents/patients/$(incoming().patientId))
+        && incoming().uploadedBy == request.auth.uid
+        && incoming().uploadedAt == request.time;
+      allow update: if isAdmin() && isValidPatientDocument(incoming());
+      allow delete: if isAdmin();
+    }
+
+    // 16. Referrals
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(referralId) && (isAdmin() || isReceptionist() || isClinician())
+        && isValidReferral(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin() || isClinician();
+      allow delete: if isAdmin();
+    }
+
+    // 17. Discharges
+    match /discharges/{dischargeId} {
+      allow get: if isValidId(dischargeId) && (isAdmin() || isDepartmentHead() || (isClinician() && existing().therapistUid == request.auth.uid));
+      allow list: if isAdmin() || isDepartmentHead() || (isClinician() && resource.data.therapistUid == request.auth.uid);
+      allow create: if isValidId(dischargeId) && (isAdmin() || isClinician())
+        && isValidDischarge(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(dischargeId) && isValidDischarge(incoming())
+        && incoming().dischargeId == existing().dischargeId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isClinician() && existing().therapistUid == request.auth.uid && existing().status == 'Draft'));
+      allow delete: if isAdmin();
+    }
+
+    // 18. Notifications
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isVerified() && existing().recipientUid == request.auth.uid));
+      allow list: if isVerified() && (isAdmin() || resource.data.recipientUid == request.auth.uid);
+      allow create: if isValidId(notificationId) && isActiveStaff()
+        && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(notificationId) && isVerified() && existing().recipientUid == request.auth.uid
+        && isValidNotification(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isAdmin() || (isVerified() && existing().recipientUid == request.auth.uid);
+    }
+
+    // 19. Immutable Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isDepartmentHead());
+      allow list: if isAdmin() || isDepartmentHead();
+      allow create: if isValidId(logId) && isVerified() && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // 20. Department Settings
+    match /departmentSettings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create, update: if isValidId(settingId) && isAdmin() && isValidDepartmentSettings(incoming());
+      allow delete: if false;
+    }
+  }
+}
