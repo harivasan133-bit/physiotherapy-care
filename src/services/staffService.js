@@ -59,7 +59,7 @@ export async function createStaffMember(formData, actor) {
 
     await setDoc(doc(db, COLLECTIONS.STAFF, staffId), staffPayload);
 
-    // Pre-authorize staff email so on first Google Sign-In they get their Admin-assigned role
+    // Pre-authorize staff email so on first Staff Sign-In they receive their Admin-assigned role
     await setDoc(doc(db, COLLECTIONS.STAFF_INVITES, emailLower), {
       email: emailLower,
       staffId,

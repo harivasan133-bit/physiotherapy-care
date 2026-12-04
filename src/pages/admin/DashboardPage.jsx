@@ -45,7 +45,7 @@ export default function DashboardPage({ userProfile, onNavigate, onOpenPatient }
   const isAdminOrHead = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD;
   const isTherapist = isClinicalRole(role);
   const isBilling = role === ROLES.BILLING_STAFF;
-  const isReception = role === ROLES.RECEPTIONIST;
+  const isReception = role === ROLES.RECEPTIONIST || role === ROLES.STAFF;
 
   const today = todayISODate();
 

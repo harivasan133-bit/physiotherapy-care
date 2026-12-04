@@ -33,6 +33,14 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    define: {
+      'import.meta.env.VITE_SHARED_FIREBASE_PROJECT_ID': JSON.stringify(
+        process.env.VITE_FIREBASE_PROJECT_ID || process.env.FIREBASE_PROJECT_ID || ''
+      ),
+      'import.meta.env.VITE_SHARED_FIREBASE_DATABASE_ID': JSON.stringify(
+        process.env.VITE_FIREBASE_DATABASE_ID || process.env.FIREBASE_DATABASE_ID || ''
+      ),
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

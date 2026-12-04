@@ -18,8 +18,8 @@ export async function fetchDashboardMetrics(userProfile, dateRange = { from: '',
   const role = userProfile?.role;
   const isFullClinicalReader = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD;
   const canReadClinical = isFullClinicalReader || isClinicalRole(role);
-  const canReadBilling = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD || role === ROLES.RECEPTIONIST || role === ROLES.BILLING_STAFF;
-  const canReadStaff = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD || role === ROLES.RECEPTIONIST || isClinicalRole(role);
+  const canReadBilling = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD || role === ROLES.RECEPTIONIST || role === ROLES.STAFF || role === ROLES.BILLING_STAFF;
+  const canReadStaff = isAdminRole(role) || role === ROLES.DEPARTMENT_HEAD || role === ROLES.RECEPTIONIST || role === ROLES.STAFF || isClinicalRole(role);
 
   const safeFetch = async (colName) => {
     try {

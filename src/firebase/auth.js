@@ -1,14 +1,12 @@
 import { initializeApp, deleteApp } from 'firebase/app';
 import {
   getAuth,
-  GoogleAuthProvider,
-  signInWithPopup,
   signInWithEmailAndPassword,
+  signInWithCustomToken,
   createUserWithEmailAndPassword,
   sendPasswordResetEmail,
   updatePassword,
   verifyBeforeUpdateEmail,
-  linkWithCredential,
   updateProfile,
   reauthenticateWithCredential,
   EmailAuthProvider,
@@ -16,16 +14,8 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db, firebaseConfig } from './firebaseConfig.js';
-import { COLLECTIONS, ROLES, BOOTSTRAPPED_ADMIN_EMAILS, isAdminRole } from './collections.js';
+import { COLLECTIONS, ROLES, isAdminRole } from './collections.js';
 import { handleFirestoreError, OperationType, writeAuditLog } from './firestore.js';
-
-const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: 'select_account' });
-
-export async function loginWithGoogle() {
-  const result = await signInWithPopup(auth, googleProvider);
-  return result.user;
-}
 
 export async function loginWithEmail(email, password) {
   const result = await signInWithEmailAndPassword(auth, email.trim(), password);
@@ -60,13 +50,141 @@ export async function changeCurrentEmail(currentPassword, newEmail) {
   await verifyBeforeUpdateEmail(user, targetEmail);
 }
 
-export async function linkPasswordToCurrentAccount(newPassword) {
-  const user = auth.currentUser;
-  if (!user || !user.email) {
-    throw new Error('No signed-in user with email found.');
+export async function loginAdminWithServer(password) {
+  const response = await fetch('/api/admin/login', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    credentials: 'include',
+    body: JSON.stringify({ password }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const err = new Error(data.error || 'Administrator sign-in failed.');
+    err.status = response.status;
+    throw err;
   }
-  const credential = EmailAuthProvider.credential(user.email, newPassword);
-  await linkWithCredential(user, credential);
+
+  if (data.customToken) {
+    await signInWithCustomToken(auth, data.customToken);
+  }
+
+  return data;
+}
+
+export async function fetchAdminSession() {
+  const response = await fetch('/api/admin/session', {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const data = await response.json().catch(() => ({ authenticated: false }));
+  if (!response.ok) {
+    return { authenticated: false, expiresAt: null, customToken: null, firebaseAdminConfigured: false };
+  }
+  if (data.authenticated && data.customToken) {
+    if (!auth.currentUser || auth.currentUser.uid !== 'medi_psycho_admin') {
+      await signInWithCustomToken(auth, data.customToken);
+    }
+  }
+  return data;
+}
+
+export async function logoutAdminFromServer() {
+  try {
+    await fetch('/api/admin/logout', {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'include',
+    });
+  } finally {
+    if (auth.currentUser?.uid === 'medi_psycho_admin') {
+      await signOut(auth);
+    }
+  }
+}
+
+export async function registerStaffWithServer({ fullName, email, password }) {
+  const cleanName = String(fullName || '').trim();
+  const emailLower = String(email || '').trim().toLowerCase();
+
+  if (cleanName.length < 2) {
+    throw new Error('Full name must be at least 2 characters.');
+  }
+  if (!emailLower || !emailLower.includes('@')) {
+    throw new Error('Enter a valid hospital email address.');
+  }
+  if (!password || password.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+
+  const response = await fetch('/api/staff/register', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest',
+    },
+    credentials: 'include',
+    body: JSON.stringify({
+      fullName: cleanName,
+      email: emailLower,
+      password,
+    }),
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (response.ok && data.mode === 'server_admin_sdk') {
+    const cred = await signInWithEmailAndPassword(auth, emailLower, password);
+    return { user: cred.user, role: ROLES.STAFF };
+  }
+
+  // Fallback when server service-account credentials are not configured in local preview:
+  // Create Firebase Email/Password user, obtain ID token, verify token via server /api/staff/register,
+  // and persist strictly role: 'staff' under Firestore rules.
+  if (response.status === 503 && data.code === 'ADMIN_SDK_UNCONFIGURED') {
+    const cred = await createUserWithEmailAndPassword(auth, emailLower, password);
+    await updateProfile(cred.user, { displayName: cleanName });
+    const idToken = await cred.user.getIdToken(true);
+
+    const verifyRes = await fetch('/api/staff/register', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        fullName: cleanName,
+        email: emailLower,
+        idToken,
+      }),
+    });
+    const verifyData = await verifyRes.json().catch(() => ({}));
+    if (!verifyRes.ok) {
+      throw new Error(verifyData.error || 'Server token verification failed during registration.');
+    }
+
+    await setDoc(doc(db, COLLECTIONS.USERS, cred.user.uid), {
+      uid: cred.user.uid,
+      email: emailLower,
+      displayName: cleanName,
+      role: ROLES.STAFF,
+      isActive: true,
+      staffId: '',
+      photoURL: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    return { user: cred.user, role: ROLES.STAFF };
+  }
+
+  throw new Error(data.error || 'Unable to register staff account.');
 }
 
 export async function adminCreateUserAccount(
@@ -213,49 +331,55 @@ export async function ensureUserProfile(firebaseUser) {
   const emailLower = (firebaseUser.email || '').toLowerCase();
 
   try {
+    let tokenResult = null;
+    try {
+      tokenResult = await firebaseUser.getIdTokenResult();
+    } catch {
+      tokenResult = null;
+    }
+
+    const hasAdminClaim = Boolean(tokenResult?.claims?.admin === true || isAdminRole(tokenResult?.claims?.role));
+    const hasStaffClaim = tokenResult?.claims?.role === ROLES.STAFF;
+
+    if (hasAdminClaim || firebaseUser.uid === 'medi_psycho_admin') {
+      await ensureDefaultSettings(firebaseUser.uid);
+      const existingAdminSnap = await getDoc(userRef);
+      if (existingAdminSnap.exists()) {
+        return { id: existingAdminSnap.id, ...existingAdminSnap.data(), role: ROLES.SUPER_ADMIN, isActive: true };
+      }
+      return {
+        uid: firebaseUser.uid,
+        email: emailLower || 'admin@medi-psycho.local',
+        displayName: 'Department Administrator',
+        role: ROLES.SUPER_ADMIN,
+        isActive: true,
+      };
+    }
+
     const existingSnap = await getDoc(userRef);
     if (existingSnap.exists()) {
       const data = existingSnap.data();
       if (isAdminRole(data.role)) {
-        if (emailLower && data.email !== emailLower) {
-          await setDoc(userRef, { ...data, email: emailLower, updatedAt: serverTimestamp() });
-          await setDoc(doc(db, COLLECTIONS.ADMINS, firebaseUser.uid), {
-            uid: firebaseUser.uid,
-            email: emailLower,
-            grantedBy: 'self_email_update',
-            createdAt: serverTimestamp(),
-          });
-          data.email = emailLower;
-        }
         await ensureDefaultSettings(firebaseUser.uid);
       }
       return { id: existingSnap.id, ...data };
     }
 
-    const isBootstrap = BOOTSTRAPPED_ADMIN_EMAILS.includes(emailLower);
-
-    let assignedRole = ROLES.PENDING;
-    let isActive = false;
+    // Check optional server-assigned claims or admin-created staff invite (never admin)
+    let assignedRole = hasStaffClaim ? ROLES.STAFF : ROLES.PENDING;
+    let isActive = hasStaffClaim;
     let staffId = '';
 
-    if (isBootstrap) {
-      assignedRole = ROLES.SUPER_ADMIN;
-      isActive = true;
-      const adminRef = doc(db, COLLECTIONS.ADMINS, firebaseUser.uid);
-      await setDoc(adminRef, {
-        uid: firebaseUser.uid,
-        email: emailLower,
-        grantedBy: 'system_bootstrap',
-        createdAt: serverTimestamp(),
-      });
-    } else if (emailLower) {
+    if (!hasStaffClaim && emailLower) {
       try {
         const inviteSnap = await getDoc(doc(db, COLLECTIONS.STAFF_INVITES, emailLower));
         if (inviteSnap.exists()) {
           const invite = inviteSnap.data();
-          assignedRole = invite.role || ROLES.PENDING;
-          isActive = Boolean(invite.isActive);
-          staffId = invite.staffId || '';
+          if (!isAdminRole(invite.role)) {
+            assignedRole = invite.role || ROLES.PENDING;
+            isActive = Boolean(invite.isActive);
+            staffId = invite.staffId || '';
+          }
         }
       } catch {
         // No invite exists or inaccessible; remains Pending
@@ -265,7 +389,7 @@ export async function ensureUserProfile(firebaseUser) {
     const newProfile = {
       uid: firebaseUser.uid,
       email: emailLower,
-      displayName: firebaseUser.displayName || emailLower.split('@')[0] || 'Hospital User',
+      displayName: firebaseUser.displayName || emailLower.split('@')[0] || 'Hospital Staff',
       role: assignedRole,
       isActive,
       staffId,
@@ -275,11 +399,6 @@ export async function ensureUserProfile(firebaseUser) {
     };
 
     await setDoc(userRef, newProfile);
-
-    if (isBootstrap) {
-      await ensureDefaultSettings(firebaseUser.uid);
-    }
-
     const createdSnap = await getDoc(userRef);
     return { id: createdSnap.id, ...createdSnap.data() };
   } catch (error) {

@@ -67,7 +67,7 @@ export default function SettingsPage({ userProfile, departmentSettings, onSettin
             onClick={onOpenProfileModal}
             className="px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-medium rounded-lg"
           >
-            Change Admin Email & Password
+            Admin Session Details
           </button>
         )}
       </div>

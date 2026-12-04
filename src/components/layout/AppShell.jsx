@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   LayoutDashboard,
   UserPlus,
@@ -21,7 +22,6 @@ import {
   X,
   KeyRound,
   Building2,
-  ArrowLeftRight,
 } from 'lucide-react';
 import { hasModuleAccess, isAdminRole } from '../../firebase/collections.js';
 import { buildPortalPath } from '../../utils/portalRoutes.js';
@@ -31,27 +31,27 @@ export const ADMIN_NAV_GROUPS = [
     heading: 'Admin Console',
     items: [
       { key: 'dashboard', label: 'Admin Dashboard', icon: LayoutDashboard },
+      { key: 'patients', label: 'Patient Management', icon: Users },
+      { key: 'appointments', label: 'Appointment Management', icon: CalendarClock },
       { key: 'staff', label: 'Staff Management', icon: UserCog },
-      { key: 'userAccess', label: 'User Access & Roles', icon: KeyRound },
-      { key: 'auditLogs', label: 'Audit Logs', icon: ShieldCheck },
-      { key: 'reports', label: 'Reports & Analytics', icon: BarChart3 },
+      { key: 'assessments', label: 'Psychological Assessments', icon: ClipboardCheck },
+      { key: 'treatmentPlans', label: 'Treatment Plans', icon: FileSpreadsheet },
+      { key: 'therapySessions', label: 'Therapy Sessions', icon: HeartHandshake },
+      { key: 'billing', label: 'Billing & Payments', icon: CreditCard },
+      { key: 'reports', label: 'Reports', icon: BarChart3 },
       { key: 'settings', label: 'Department Settings', icon: Settings },
     ],
   },
   {
-    heading: 'Department Oversight',
+    heading: 'Clinical & Governance',
     items: [
       { key: 'registration', label: 'Registration Counter', icon: UserPlus },
-      { key: 'patients', label: 'Patients', icon: Users },
-      { key: 'appointments', label: 'Appointments', icon: CalendarClock },
       { key: 'followUps', label: 'Follow-ups', icon: CalendarCheck },
-      { key: 'assessments', label: 'Assessments', icon: ClipboardCheck },
-      { key: 'treatmentPlans', label: 'Treatment Plans', icon: FileSpreadsheet },
-      { key: 'therapySessions', label: 'Therapy Sessions', icon: HeartHandshake },
       { key: 'clinicalNotes', label: 'Clinical Notes', icon: FileText },
       { key: 'groupTherapy', label: 'Group Therapy', icon: UsersRound },
-      { key: 'billing', label: 'Billing & Payments', icon: CreditCard },
       { key: 'documents', label: 'Documents', icon: FolderLock },
+      { key: 'userAccess', label: 'User Access & Roles', icon: KeyRound },
+      { key: 'auditLogs', label: 'Audit Logs', icon: ShieldCheck },
     ],
   },
 ];
@@ -85,9 +85,7 @@ export const STAFF_NAV_GROUPS = [
 
 export default function AppShell({
   portalMode = 'staff',
-  onSwitchPortal,
   activeRoute,
-  onNavigate,
   userProfile,
   departmentSettings,
   onOpenProfileModal,
@@ -103,7 +101,7 @@ export default function AppShell({
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        item.key === 'userAccess' || item.key === 'settings'
+        item.key === 'userAccess' || item.key === 'settings' || item.key === 'auditLogs'
           ? isUserAdmin && portalMode === 'admin'
           : hasModuleAccess(userProfile?.role, item.key)
       ),
@@ -112,11 +110,6 @@ export default function AppShell({
 
   const flatItems = visibleGroups.flatMap((g) => g.items);
   const currentNav = flatItems.find((n) => n.key === activeRoute) || flatItems[0];
-
-  const handleNavClick = (key) => {
-    onNavigate(key);
-    setMobileOpen(false);
-  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex">
@@ -177,12 +170,12 @@ export default function AppShell({
                   routeKey: item.key,
                 });
                 return (
-                  <a
+                  <Link
                     key={item.key}
-                    href={itemHref}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleNavClick(item.key);
+                    to={itemHref}
+                    onClick={() => {
+                      setMobileOpen(false);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2 text-sm font-medium rounded-lg transition-colors text-left whitespace-nowrap ${
                       isActive
@@ -192,7 +185,7 @@ export default function AppShell({
                   >
                     <Icon className="w-4 h-4 shrink-0" />
                     <span className="truncate">{item.label}</span>
-                  </a>
+                  </Link>
                 );
               })}
             </div>
@@ -200,20 +193,6 @@ export default function AppShell({
         </nav>
 
         <div className="p-3 border-t border-slate-800 shrink-0 space-y-2">
-          {portalMode === 'admin' && isUserAdmin && onSwitchPortal && (
-            <a
-              href="/staff"
-              onClick={(e) => {
-                e.preventDefault();
-                onSwitchPortal('staff');
-                setMobileOpen(false);
-              }}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-teal-300 bg-slate-800/50 hover:bg-slate-800 rounded-lg transition-colors"
-            >
-              <span>Open Staff Page (/staff)</span>
-              <ArrowLeftRight className="w-3.5 h-3.5 shrink-0" />
-            </a>
-          )}
           {!(portalMode === 'staff' && isUserAdmin) && (
             <button
               type="button"
@@ -269,16 +248,13 @@ export default function AppShell({
 
           <div className="flex items-center gap-2.5 shrink-0">
             {hasModuleAccess(userProfile?.role, 'registration') && activeRoute !== 'registration' && (
-              <a
-                href={buildPortalPath({ portal: portalMode, isAuthenticated: true, routeKey: 'registration' })}
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('registration');
-                }}
+              <Link
+                to={buildPortalPath({ portal: portalMode, isAuthenticated: true, routeKey: 'registration' })}
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
                 className="px-3.5 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Main Counter
-              </a>
+              </Link>
             )}
           </div>
         </header>

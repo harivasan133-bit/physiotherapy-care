@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
 import Modal from '../../components/common/Modal.jsx';
-import {
-  changeCurrentEmail,
-  changeCurrentPassword,
-  linkPasswordToCurrentAccount,
-} from '../../firebase/auth.js';
+import { changeCurrentEmail, changeCurrentPassword } from '../../firebase/auth.js';
 import { updateDocument, extractUserErrorMessage } from '../../firebase/firestore.js';
 import { COLLECTIONS } from '../../firebase/collections.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -17,7 +13,6 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, firebas
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [linkPassword, setLinkPassword] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingEmail, setSavingEmail] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
@@ -30,11 +25,12 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, firebas
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setLinkPassword('');
     }
   }, [isOpen, userProfile]);
 
-  const hasPasswordProvider = firebaseUser?.providerData?.some((p) => p.providerId === 'password');
+  const hasPasswordProvider = Boolean(
+    firebaseUser?.email && firebaseUser?.providerData?.some((p) => p.providerId === 'password')
+  );
 
   const handleProfileSave = async (e) => {
     e.preventDefault();
@@ -99,25 +95,6 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, firebas
     }
   };
 
-  const handleLinkPassword = async (e) => {
-    e.preventDefault();
-    if (linkPassword.length < 8) {
-      addToast('Choose a password of at least 8 characters.', 'error');
-      return;
-    }
-    setSavingPassword(true);
-    try {
-      await linkPasswordToCurrentAccount(linkPassword);
-      setLinkPassword('');
-      await onUpdated();
-      addToast('Email/Password sign-in enabled for your account.');
-    } catch (err) {
-      addToast(err?.message || 'Unable to set password for this account.', 'error');
-    } finally {
-      setSavingPassword(false);
-    }
-  };
-
   return (
     <Modal
       isOpen={isOpen}
@@ -140,151 +117,133 @@ export default function UserProfileModal({ isOpen, onClose, userProfile, firebas
             </div>
           </div>
 
-          <div>
-            <label htmlFor="profile-name" className="block text-xs font-medium text-slate-700 mb-1">
-              Full Display Name
-            </label>
-            <input
-              id="profile-name"
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
-            />
-          </div>
+          {userProfile?.uid === 'medi_psycho_admin' ? (
+            <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+              This Admin Console session is verified server-side via an HttpOnly session cookie using the{' '}
+              <span className="font-mono text-slate-900">ADMIN_PASSWORD</span> Vercel environment variable. Update{' '}
+              <span className="font-mono text-slate-900">ADMIN_PASSWORD</span> in Vercel Project Settings to rotate
+              administrator access.
+            </div>
+          ) : (
+            userProfile?.uid && (
+              <>
+                <div>
+                  <label htmlFor="profile-name" className="block text-xs font-medium text-slate-700 mb-1">
+                    Full Display Name
+                  </label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                  />
+                </div>
 
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
-          >
-            {savingProfile ? 'Saving...' : 'Save Display Name'}
-          </button>
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {savingProfile ? 'Saving...' : 'Save Display Name'}
+                </button>
+              </>
+            )
+          )}
         </form>
 
         {hasPasswordProvider && (
-          <div className="border-t border-slate-200 pt-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-1">Change Login Email (Username)</h3>
-            <p className="text-xs text-slate-500 mb-3">
-              Firebase sends a verification link to the new email before switching your login username.
-            </p>
-            <form onSubmit={handleEmailChange} className="space-y-3">
-              <div>
-                <label htmlFor="new-login-email" className="block text-xs font-medium text-slate-700 mb-1">
-                  New Email Address
-                </label>
-                <input
-                  id="new-login-email"
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  placeholder="new-admin@hospital.org"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div>
-                <label htmlFor="email-pw" className="block text-xs font-medium text-slate-700 mb-1">
-                  Current Password (Required)
-                </label>
-                <input
-                  id="email-pw"
-                  type="password"
-                  value={emailConfirmPassword}
-                  onChange={(e) => setEmailConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingEmail}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
-              >
-                {savingEmail ? 'Sending Verification...' : 'Change Login Email'}
-              </button>
-            </form>
-          </div>
-        )}
+          <>
+            <div className="border-t border-slate-200 pt-5">
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">Change Login Email</h3>
+              <form onSubmit={handleEmailChange} className="space-y-3 mt-2">
+                <div>
+                  <label htmlFor="new-login-email" className="block text-xs font-medium text-slate-700 mb-1">
+                    New Email Address
+                  </label>
+                  <input
+                    id="new-login-email"
+                    type="email"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                    placeholder="staff@hospital.org"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="email-pw" className="block text-xs font-medium text-slate-700 mb-1">
+                    Current Password
+                  </label>
+                  <input
+                    id="email-pw"
+                    type="password"
+                    value={emailConfirmPassword}
+                    onChange={(e) => setEmailConfirmPassword(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingEmail}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {savingEmail ? 'Updating...' : 'Change Login Email'}
+                </button>
+              </form>
+            </div>
 
-        <div className="border-t border-slate-200 pt-5">
-          <h3 className="text-sm font-semibold text-slate-900 mb-2">
-            {hasPasswordProvider ? 'Change Password' : 'Enable Email & Password Login'}
-          </h3>
-          {hasPasswordProvider ? (
-            <form onSubmit={handlePasswordChange} className="space-y-3">
-              <div>
-                <label htmlFor="cur-pw" className="block text-xs font-medium text-slate-700 mb-1">
-                  Current Password
-                </label>
-                <input
-                  id="cur-pw"
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="border-t border-slate-200 pt-5">
+              <h3 className="text-sm font-semibold text-slate-900 mb-2">Change Password</h3>
+              <form onSubmit={handlePasswordChange} className="space-y-3">
                 <div>
-                  <label htmlFor="new-pw" className="block text-xs font-medium text-slate-700 mb-1">
-                    New Password (min 8 chars)
+                  <label htmlFor="cur-pw" className="block text-xs font-medium text-slate-700 mb-1">
+                    Current Password
                   </label>
                   <input
-                    id="new-pw"
+                    id="cur-pw"
                     type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
                   />
                 </div>
-                <div>
-                  <label htmlFor="confirm-pw" className="block text-xs font-medium text-slate-700 mb-1">
-                    Confirm New Password
-                  </label>
-                  <input
-                    id="confirm-pw"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="new-pw" className="block text-xs font-medium text-slate-700 mb-1">
+                      New Password (min 8 chars)
+                    </label>
+                    <input
+                      id="new-pw"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="confirm-pw" className="block text-xs font-medium text-slate-700 mb-1">
+                      Confirm New Password
+                    </label>
+                    <input
+                      id="confirm-pw"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                    />
+                  </div>
                 </div>
-              </div>
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
-              >
-                {savingPassword ? 'Updating...' : 'Update Password'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleLinkPassword} className="space-y-3">
-              <p className="text-xs text-slate-500">
-                You signed in with Google. Set a password below to also allow Email & Password sign-in for{' '}
-                <span className="font-medium text-slate-700">{userProfile?.email}</span>.
-              </p>
-              <div>
-                <label htmlFor="link-pw" className="block text-xs font-medium text-slate-700 mb-1">
-                  Set Password (min 8 chars)
-                </label>
-                <input
-                  id="link-pw"
-                  type="password"
-                  value={linkPassword}
-                  onChange={(e) => setLinkPassword(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
-              >
-                {savingPassword ? 'Linking...' : 'Set Password'}
-              </button>
-            </form>
-          )}
-        </div>
+                <button
+                  type="submit"
+                  disabled={savingPassword}
+                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {savingPassword ? 'Updating...' : 'Update Password'}
+                </button>
+              </form>
+            </div>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -22,8 +22,11 @@ service cloud.firestore {
     function isSignedIn() {
       return request.auth != null;
     }
-    function isBootstrappedAdmin() {
-      return isSignedIn() && request.auth.token.email in ['harivasan133@gmail.com', 'psychocare@gamil.com'];
+    function hasAdminClaim() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.role in ['Super Admin', 'Department Admin']
+      );
     }
     function userDocExists() {
       return exists(/databases/$(database)/documents/users/$(request.auth.uid));
@@ -40,7 +43,7 @@ service cloud.firestore {
     }
     function isAdmin() {
       return isSignedIn() && (
-        isBootstrappedAdmin() ||
+        hasAdminClaim() ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (userDocExists() && userDoc().isActive == true && userDoc().role in ['Super Admin', 'Department Admin'])
       );
@@ -49,7 +52,7 @@ service cloud.firestore {
       return isActiveUser() && userRole() == 'Department Head';
     }
     function isReceptionist() {
-      return isActiveUser() && userRole() == 'Receptionist';
+      return isActiveUser() && userRole() in ['Receptionist', 'staff'];
     }
     function isClinician() {
       return isActiveUser() && userRole() in ['Psychotherapist', 'Clinical Psychologist', 'Psychiatrist'];
@@ -80,7 +83,7 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.email is string && data.email.size() > 3 && data.email.size() <= 254
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
-        && data.role in ['Super Admin', 'Department Admin', 'Department Head', 'Receptionist', 'Psychotherapist', 'Clinical Psychologist', 'Psychiatrist', 'Billing Staff', 'Pending']
+        && data.role in ['Super Admin', 'Department Admin', 'Department Head', 'Receptionist', 'Psychotherapist', 'Clinical Psychologist', 'Psychiatrist', 'Billing Staff', 'staff', 'Pending']
         && data.isActive is bool
         && optStr(data, 'staffId', 64)
         && optStr(data, 'photoURL', 500)
@@ -523,11 +526,11 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin() ||
-          (isBootstrappedAdmin() && userId == request.auth.uid && incoming().uid == request.auth.uid) ||
           (isSignedIn() && userId == request.auth.uid && incoming().uid == request.auth.uid
             && exists(/databases/$(database)/documents/staffInvites/$(request.auth.token.email))
             && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.role == incoming().role
             && get(/databases/$(database)/documents/staffInvites/$(request.auth.token.email)).data.isActive == incoming().isActive) ||
+          (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'staff' && incoming().isActive == true) ||
           (userId == request.auth.uid && incoming().uid == request.auth.uid && incoming().role == 'Pending' && incoming().isActive == false)
         );
       allow update: if isValidId(userId) && isValidUserAccount(incoming())
@@ -548,9 +551,8 @@ service cloud.firestore {
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isValidId(adminId) && isSignedIn() && isValidAdminRegistry(incoming())
-        && incoming().createdAt == request.time
-        && (isAdmin() || (isBootstrappedAdmin() && adminId == request.auth.uid && incoming().uid == request.auth.uid));
+      allow create: if isValidId(adminId) && isAdmin() && isValidAdminRegistry(incoming())
+        && incoming().createdAt == request.time;
       allow update, delete: if isAdmin();
     }
 
