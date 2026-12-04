@@ -116,7 +116,7 @@ export async function registerStaffWithServer({ fullName, email, password }) {
     throw new Error('Full name must be at least 2 characters.');
   }
   if (!emailLower || !emailLower.includes('@')) {
-    throw new Error('Enter a valid hospital email address.');
+    throw new Error('Enter a valid email address.');
   }
   if (!password || password.length < 8) {
     throw new Error('Password must be at least 8 characters.');

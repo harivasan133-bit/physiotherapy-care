@@ -50,7 +50,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
     setErrorMsg('');
     setInfoMsg('');
     if (!email.trim() || !password) {
-      setErrorMsg('Please enter both your staff email and password.');
+      setErrorMsg('Please enter both your user email and password.');
       return;
     }
     setSubmitting(true);
@@ -90,7 +90,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
       return;
     }
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      setErrorMsg('Enter a valid hospital email address.');
+      setErrorMsg('Enter a valid user email address.');
       return;
     }
     if (password.length < 8) {
@@ -131,13 +131,13 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
     setErrorMsg('');
     setInfoMsg('');
     if (!email.trim()) {
-      setErrorMsg('Enter your registered staff email address to receive a password reset link.');
+      setErrorMsg('Enter your registered user email address to receive a password reset link.');
       return;
     }
     setSubmitting(true);
     try {
       await resetPassword(email);
-      setInfoMsg('Password reset link sent. Please check your hospital email inbox.');
+      setInfoMsg('Password reset link sent. Please check your email inbox.');
     } catch (err) {
       setErrorMsg(err?.message || 'Unable to send reset email.');
     } finally {
@@ -244,7 +244,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
                 ? 'Enter your registered email address to request a password reset link.'
                 : mode === 'register'
                 ? 'Register a new department staff account with Email & Password. Public registrations are assigned the Staff role only.'
-                : 'Sign in with your hospital email and password to open the Main Registration Counter and department workspace.'}
+                : 'Sign in with your user email and password to open the Main Registration Counter and department workspace.'}
             </p>
 
             {(errorMsg || authError) && (
@@ -265,7 +265,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
               <form onSubmit={handleEmailLogin} className="space-y-4">
                 <div>
                   <label htmlFor="staff-login-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Hospital Staff Email
+                    User Email
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -340,7 +340,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
 
                 <div>
                   <label htmlFor="reg-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Hospital Email *
+                    User Email *
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -413,7 +413,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
               <form onSubmit={handleForgotPassword} className="space-y-4">
                 <div>
                   <label htmlFor="reset-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Registered Staff Email Address
+                    Registered User Email
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />

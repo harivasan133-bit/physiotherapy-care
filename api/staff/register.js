@@ -70,7 +70,7 @@ export default async function handler(req, res) {
     return sendJson(res, 400, { error: 'Full name must be between 2 and 120 characters.' });
   }
   if (!EMAIL_RE.test(email) || email.length > 254) {
-    return sendJson(res, 400, { error: 'Enter a valid hospital email address.' });
+    return sendJson(res, 400, { error: 'Enter a valid email address.' });
   }
 
   if (hasServiceAccountCredentials()) {

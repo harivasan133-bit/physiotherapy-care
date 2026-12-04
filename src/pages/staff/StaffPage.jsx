@@ -293,7 +293,7 @@ export default function StaffPage({ userProfile, portalMode = 'admin' }) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Hospital Email *</label>
+              <label className="block text-xs font-medium text-slate-700 mb-1">User Email *</label>
               <input
                 type="email"
                 required
