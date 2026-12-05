@@ -20,6 +20,7 @@ import { exportCompletePatientReportPDF } from '../../utils/pdfGenerator.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import StatusText from '../../components/common/StatusText.jsx';
 import Modal from '../../components/common/Modal.jsx';
+import PatientVideosSection from './PatientVideosSection.jsx';
 
 const TABS = [
   { key: 'personal', label: 'Personal Info' },
@@ -32,6 +33,7 @@ const TABS = [
   { key: 'payments', label: 'Payments', billingAllowed: true },
   { key: 'documents', label: 'Documents' },
   { key: 'followUps', label: 'Follow-ups' },
+  { key: 'videos', label: 'Patient Videos' },
 ];
 
 export default function PatientProfilePage({
@@ -687,6 +689,8 @@ export default function PatientProfilePage({
             )}
           </div>
         )}
+
+        {activeTab === 'videos' && <PatientVideosSection patient={patient} userProfile={userProfile} />}
       </div>
 
       {/* Patient Record PDF Export Modal */}

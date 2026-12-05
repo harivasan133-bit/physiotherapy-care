@@ -27,8 +27,7 @@ import BillingPage from './pages/billing/BillingPage.jsx';
 import DocumentsPage from './pages/documents/DocumentsPage.jsx';
 import ReportsPage from './pages/reports/ReportsPage.jsx';
 import SettingsPage from './pages/settings/SettingsPage.jsx';
-import VideoManagementPage from './pages/videos/VideoManagementPage.jsx';
-import PatientVideoPlayerPage from './pages/videos/PatientVideoPlayerPage.jsx';
+import PatientVideoProfilePlayerPage from './pages/videos/PatientVideoProfilePlayerPage.jsx';
 
 function SessionLoader({ label }) {
   return (
@@ -483,14 +482,8 @@ export default function App() {
         ))}
       />
       <Route
-        path="/staff/videos"
-        element={renderStaffWorkspace('videos', () => (
-          <VideoManagementPage userProfile={userProfile} />
-        ))}
-      />
-      <Route
-        path="/patient/video/:assignmentId/:token"
-        element={<PatientVideoPlayerPage />}
+        path="/patient-video/:linkId/:token"
+        element={<PatientVideoProfilePlayerPage />}
       />
 
       {/* Dedicated Admin Login & Protected Admin Routes */}
@@ -601,13 +594,7 @@ export default function App() {
           <ReportsPage userProfile={effectiveAdminProfile} />
         )}
       />
-      <Route
-        path="/admin/videos"
-        element={renderAdminWorkspace(
-          'videos',
-          <VideoManagementPage userProfile={effectiveAdminProfile} />
-        )}
-      />
+
       <Route
         path="/admin/settings"
         element={renderAdminWorkspace(
