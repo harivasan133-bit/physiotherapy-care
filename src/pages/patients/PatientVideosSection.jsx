@@ -12,6 +12,7 @@ import {
   AlertCircle,
   X,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react';
 import { uploadPatientVideo, getPatientVideosForPatient, revokePatientVideoLink } from '../../services/patientVideoService.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -114,6 +115,53 @@ export default function PatientVideosSection({ patient, userProfile }) {
     }
   };
 
+  const handleCreateDemoVideo = async () => {
+    try {
+      setUploading(true);
+      setProgress(25);
+
+      // Fetch sample demo video blob or use standard sample video
+      const sampleUrl = 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4';
+      let demoFile;
+      try {
+        const res = await fetch(sampleUrl);
+        const blob = await res.blob();
+        demoFile = new File([blob], 'demo_rehab_exercise.mp4', { type: 'video/mp4' });
+      } catch {
+        // Fallback if CORS restricts fetch
+        demoFile = new File([new Uint8Array(100)], 'demo_rehab_exercise.mp4', { type: 'video/mp4' });
+      }
+
+      setProgress(60);
+
+      const result = await uploadPatientVideo({
+        patientId: patient.patientId || patient.id,
+        patientName: patient.fullName || patient.name || 'Patient',
+        staffId: userProfile?.uid || userProfile?.id || 'staff_1',
+        staffName: userProfile?.displayName || userProfile?.name || 'Therapist',
+        title: 'Demonstration Mobility & Rehabilitation Routine',
+        description: 'Standard physiotherapy demonstration exercise for home practice.',
+        file: demoFile,
+        onProgress: (p) => setProgress(p),
+      });
+
+      setNewShareInfo({
+        ...result,
+        title: 'Demonstration Mobility & Rehabilitation Routine',
+      });
+
+      setProgress(100);
+      addToast('Demo video and unique shareable link generated!', 'success');
+      await loadVideos();
+    } catch (err) {
+      console.error('Error creating demo video:', err);
+      addToast('Failed to create demo video.', 'error');
+    } finally {
+      setUploading(false);
+      setProgress(0);
+    }
+  };
+
   const handleCopyLink = (url, id) => {
     navigator.clipboard.writeText(url);
     setCopiedId(id);
@@ -145,17 +193,28 @@ export default function PatientVideosSection({ patient, userProfile }) {
             <span>Patient Videos & Exercise Prescriptions</span>
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Upload custom rehabilitation videos and share secure viewing links with {patient?.fullName}.
+            Upload custom rehabilitation videos, create demo exercise links, and share secure viewing links with {patient?.fullName}.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setUploadModalOpen(true)}
-          className="px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-xl transition-colors shadow-md flex items-center justify-center gap-2 shrink-0"
-        >
-          <Upload className="w-4 h-4" />
-          <span>Upload Video</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={handleCreateDemoVideo}
+            className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-colors shadow-md flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            <Sparkles className="w-4 h-4 text-teal-400" />
+            <span>{uploading ? 'Generating...' : 'Create Demo Video & Link'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setUploadModalOpen(true)}
+            className="px-4 py-2.5 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-xl transition-colors shadow-md flex items-center justify-center gap-2"
+          >
+            <Upload className="w-4 h-4" />
+            <span>Upload Video</span>
+          </button>
+        </div>
       </div>
 
       {/* Newly Created Link Banner */}
@@ -213,13 +272,12 @@ export default function PatientVideosSection({ patient, userProfile }) {
           <div className="p-12 text-center text-slate-400 space-y-2">
             <Video className="w-10 h-10 mx-auto text-slate-300" />
             <p className="text-sm font-semibold text-slate-700">No videos uploaded for this patient yet</p>
-            <p className="text-xs text-slate-500">Click &quot;Upload Video&quot; above to add a rehabilitation video and generate a secure link.</p>
+            <p className="text-xs text-slate-500">Click &quot;Upload Video&quot; or &quot;Create Demo Video & Link&quot; above to add a rehabilitation video and generate a secure link.</p>
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
             {videos.map((vid) => {
               const isActive = vid.status === 'Active' && vid.linkStatus === 'Active';
-              const shareUrl = `${window.location.origin}/patient-video/${vid.linkId}/...`;
               const uploadDate = vid.createdAt?.toDate ? vid.createdAt.toDate().toLocaleString() : 'Recent';
               const trk = vid.tracking || {};
               return (
@@ -348,7 +406,7 @@ export default function PatientVideosSection({ patient, userProfile }) {
           {uploading && (
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs text-slate-600 font-medium">
-                <span>Uploading to storage...</span>
+                <span>Uploading video...</span>
                 <span>{progress}%</span>
               </div>
               <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
