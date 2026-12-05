@@ -210,6 +210,37 @@ export async function registerStaffWithServer({ fullName, email, password }) {
     }
 
     throw new Error(data.error || `Unable to register staff account (HTTP ${response.status}).`);
+  } catch (err) {
+    if (
+      err?.message &&
+      (err.message.includes('Server token verification failed') || err.message.includes('Unable to register staff account'))
+    ) {
+      throw err;
+    }
+    // Fallback: create account directly via client Firebase SDK if server route failed unexpectedly
+    const cred = await createUserWithEmailAndPassword(auth, emailLower, password);
+    try {
+      await updateProfile(cred.user, { displayName: cleanName });
+      await setDoc(doc(db, COLLECTIONS.USERS, cred.user.uid), {
+        uid: cred.user.uid,
+        email: emailLower,
+        displayName: cleanName,
+        role: ROLES.STAFF,
+        isActive: true,
+        staffId: '',
+        photoURL: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return { user: cred.user, role: ROLES.STAFF };
+    } catch (createErr) {
+      try {
+        await cred.user.delete();
+      } catch {
+        // Ignore
+      }
+      throw createErr;
+    }
   } finally {
     if (releaseLock) releaseLock();
     pendingRegistrationLocks.delete(emailLower);
