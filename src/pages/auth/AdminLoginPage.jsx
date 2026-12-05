@@ -60,7 +60,7 @@ export default function AdminLoginPage() {
             </div>
             <div>
               <span className="font-display font-bold text-xl text-white tracking-tight block leading-none">
-                PsychoCare
+                Psychotherapy
               </span>
               <span className="text-[11px] font-mono text-teal-300 mt-1 block">Department Administration</span>
             </div>
@@ -88,7 +88,7 @@ export default function AdminLoginPage() {
             <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center">
               <Building2 className="w-4 h-4" />
             </div>
-            <span className="font-display font-bold text-lg text-slate-900">PsychoCare Admin</span>
+            <span className="font-display font-bold text-lg text-slate-900">Psychotherapy Admin</span>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-8">

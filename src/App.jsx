@@ -300,7 +300,7 @@ export default function App() {
         path="/"
         element={
           loading ? (
-            <SessionLoader label="Loading PsychoCare..." />
+            <SessionLoader label="Loading Psychotherapy..." />
           ) : isStaffReady ? (
             <Navigate to="/staff/registration" replace />
           ) : (
