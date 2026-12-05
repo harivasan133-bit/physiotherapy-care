@@ -269,7 +269,7 @@ export async function ensureDefaultSettings(uid) {
     if (!snap.exists()) {
       await setDoc(settingsRef, {
         settingId: 'general',
-        departmentName: 'Department of Psychotherapy & Behavioral Sciences',
+        departmentName: 'Department of Physiotherapy Care & Rehabilitation',
         contactPhone: '+91-44-2815-4000',
         contactEmail: 'physiotherapy@gamil.com',
         address: 'Clinical Block B, 3rd Floor, Medical Center Campus',
@@ -348,7 +348,7 @@ export async function ensureUserProfile(firebaseUser) {
       }
       return {
         uid: firebaseUser.uid,
-        email: emailLower || 'admin@medi-psycho.local',
+        email: emailLower || 'admin@physiotherapy-care.local',
         displayName: 'Department Administrator',
         role: ROLES.SUPER_ADMIN,
         isActive: true,

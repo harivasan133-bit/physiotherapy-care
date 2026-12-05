@@ -24,7 +24,7 @@ export function AuthProvider({ children }) {
     firebaseAdminConfigured: false,
   });
   const [departmentSettings, setDepartmentSettings] = useState({
-    departmentName: 'Department of Psychotherapy & Behavioral Sciences',
+    departmentName: 'Department of Physiotherapy Care & Rehabilitation',
     defaultAppointmentDuration: 45,
     defaultConsultationFee: 800,
     patientIdPrefix: 'PC',
@@ -188,7 +188,7 @@ export function AuthProvider({ children }) {
   const effectiveAdminProfile = adminSession.authenticated
     ? {
         uid: 'medi_psycho_admin',
-        email: 'admin@medi-psycho.local',
+        email: 'admin@physiotherapy-care.local',
         displayName: 'Department Administrator',
         role: ROLES.SUPER_ADMIN,
         isActive: true,

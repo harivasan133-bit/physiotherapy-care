@@ -27,6 +27,8 @@ import BillingPage from './pages/billing/BillingPage.jsx';
 import DocumentsPage from './pages/documents/DocumentsPage.jsx';
 import ReportsPage from './pages/reports/ReportsPage.jsx';
 import SettingsPage from './pages/settings/SettingsPage.jsx';
+import VideoManagementPage from './pages/videos/VideoManagementPage.jsx';
+import PatientVideoPlayerPage from './pages/videos/PatientVideoPlayerPage.jsx';
 
 function SessionLoader({ label }) {
   return (
@@ -35,7 +37,7 @@ function SessionLoader({ label }) {
         <div className="w-11 h-11 rounded-xl bg-teal-700 text-white flex items-center justify-center animate-pulse">
           <Building2 className="w-5 h-5" />
         </div>
-        <p className="font-display font-semibold text-slate-900">PsychoCare</p>
+        <p className="font-display font-semibold text-slate-900">Physiotherapy Care</p>
         <p className="text-xs text-slate-500">{label}</p>
       </div>
     </div>
@@ -122,11 +124,11 @@ export default function App() {
 
   useEffect(() => {
     if (location.pathname.startsWith('/admin')) {
-      document.title = adminSession.authenticated ? 'Admin Console | PsychoCare' : 'Admin Login | PsychoCare';
+      document.title = adminSession.authenticated ? 'Admin Console | Physiotherapy Care' : 'Admin Login | Physiotherapy Care';
     } else if (location.pathname === '/staff/registration') {
-      document.title = firebaseUser ? 'Registration Counter | PsychoCare' : 'Staff Registration | PsychoCare';
+      document.title = firebaseUser ? 'Registration Counter | Physiotherapy Care' : 'Staff Registration | Physiotherapy Care';
     } else {
-      document.title = 'Staff Portal | PsychoCare';
+      document.title = 'Staff Portal | Physiotherapy Care';
     }
   }, [location.pathname, adminSession.authenticated, firebaseUser]);
 
@@ -300,7 +302,7 @@ export default function App() {
         path="/"
         element={
           loading ? (
-            <SessionLoader label="Loading Psychotherapy..." />
+            <SessionLoader label="Loading Physiotherapy Care..." />
           ) : isStaffReady ? (
             <Navigate to="/staff/registration" replace />
           ) : (
@@ -480,6 +482,16 @@ export default function App() {
           <ReportsPage userProfile={userProfile} />
         ))}
       />
+      <Route
+        path="/staff/videos"
+        element={renderStaffWorkspace('videos', () => (
+          <VideoManagementPage userProfile={userProfile} />
+        ))}
+      />
+      <Route
+        path="/patient/video/:assignmentId/:token"
+        element={<PatientVideoPlayerPage />}
+      />
 
       {/* Dedicated Admin Login & Protected Admin Routes */}
       <Route path="/admin" element={<AdminLoginPage />} />
@@ -587,6 +599,13 @@ export default function App() {
         element={renderAdminWorkspace(
           'reports',
           <ReportsPage userProfile={effectiveAdminProfile} />
+        )}
+      />
+      <Route
+        path="/admin/videos"
+        element={renderAdminWorkspace(
+          'videos',
+          <VideoManagementPage userProfile={effectiveAdminProfile} />
         )}
       />
       <Route

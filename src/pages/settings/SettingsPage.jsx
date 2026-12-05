@@ -9,7 +9,7 @@ export default function SettingsPage({ userProfile, departmentSettings, onSettin
   const [saving, setSaving] = useState(false);
 
   const [form, setForm] = useState({
-    departmentName: departmentSettings?.departmentName || 'Department of Psychotherapy & Behavioral Sciences',
+    departmentName: departmentSettings?.departmentName || 'Department of Physiotherapy Care & Rehabilitation',
     contactPhone: departmentSettings?.contactPhone || '+91-44-2815-4000',
     contactEmail: departmentSettings?.contactEmail || 'physiotherapy@gamil.com',
     address: departmentSettings?.address || 'Clinical Block B, 3rd Floor, Medical Center Campus',

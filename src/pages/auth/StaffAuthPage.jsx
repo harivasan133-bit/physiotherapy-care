@@ -156,7 +156,7 @@ export default function StaffAuthPage({ authError, defaultMode = 'login' }) {
         {!imgFailed ? (
           <img
             src="/src/assets/images/login_clinic_suite_1796368255316.jpg"
-            alt="PsychoCare Hospital Psychotherapy Department Reception Suite"
+            alt="Physiotherapy Care Hospital Reception Suite"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className="w-full h-full object-cover"

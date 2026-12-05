@@ -45,7 +45,7 @@ export default function AdminLoginPage() {
         {!imgFailed ? (
           <img
             src="/src/assets/images/login_clinic_suite_1796368255316.jpg"
-            alt="PsychoCare Hospital Psychotherapy Department Suite"
+            alt="Physiotherapy Care Hospital Department Suite"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className="w-full h-full object-cover"
@@ -60,7 +60,7 @@ export default function AdminLoginPage() {
             </div>
             <div>
               <span className="font-display font-bold text-xl text-white tracking-tight block leading-none">
-                Psychotherapy
+                Physiotherapy Care
               </span>
               <span className="text-[11px] font-mono text-teal-300 mt-1 block">Department Administration</span>
             </div>
@@ -71,7 +71,7 @@ export default function AdminLoginPage() {
               Restricted Executive Portal
             </p>
             <h1 className="font-display text-3xl font-bold text-white leading-tight mb-4">
-              Psychotherapy Department Administration
+              Physiotherapy Care Department Administration
             </h1>
             <p className="text-sm text-slate-200 leading-relaxed">
               Protected administrative console for department analytics, staff management, clinical oversight,
@@ -88,7 +88,7 @@ export default function AdminLoginPage() {
             <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center">
               <Building2 className="w-4 h-4" />
             </div>
-            <span className="font-display font-bold text-lg text-slate-900">Psychotherapy Admin</span>
+            <span className="font-display font-bold text-lg text-slate-900">Physiotherapy Care Admin</span>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-8">

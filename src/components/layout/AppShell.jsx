@@ -21,6 +21,7 @@ import {
   Menu,
   X,
   KeyRound,
+  Video,
   Building2,
 } from 'lucide-react';
 import { hasModuleAccess, isAdminRole } from '../../firebase/collections.js';
@@ -37,6 +38,7 @@ export const ADMIN_NAV_GROUPS = [
       { key: 'assessments', label: 'Psychological Assessments', icon: ClipboardCheck },
       { key: 'treatmentPlans', label: 'Treatment Plans', icon: FileSpreadsheet },
       { key: 'therapySessions', label: 'Therapy Sessions', icon: HeartHandshake },
+      { key: 'videos', label: 'Video Management', icon: Video },
       { key: 'billing', label: 'Billing & Payments', icon: CreditCard },
       { key: 'reports', label: 'Reports', icon: BarChart3 },
       { key: 'settings', label: 'Department Settings', icon: Settings },
@@ -76,6 +78,7 @@ export const STAFF_NAV_GROUPS = [
       { key: 'therapySessions', label: 'Therapy Sessions', icon: HeartHandshake },
       { key: 'clinicalNotes', label: 'Clinical Notes', icon: FileText },
       { key: 'groupTherapy', label: 'Group Therapy', icon: UsersRound },
+      { key: 'videos', label: 'Video Management', icon: Video },
       { key: 'billing', label: 'Billing & Payments', icon: CreditCard },
       { key: 'documents', label: 'Documents', icon: FolderLock },
       { key: 'reports', label: 'Department Reports', icon: BarChart3 },
@@ -138,7 +141,7 @@ export default function AppShell({
             </div>
             <div className="min-w-0">
               <span className="font-display font-bold text-base text-white tracking-tight whitespace-nowrap block leading-tight">
-                PsychoCare
+                Physiotherapy Care
               </span>
               <span className="text-[10px] font-medium text-teal-300 uppercase tracking-wider block">
                 {portalMode === 'admin' ? 'Admin Portal' : 'Staff Portal'}

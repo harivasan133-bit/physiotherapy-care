@@ -57,7 +57,7 @@ export default function ReportsPage({ userProfile }) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `Psychotherapy_Department_Report_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `Physiotherapy_Care_Department_Report_${new Date().toISOString().slice(0, 10)}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     addToast('Department summary CSV exported.');

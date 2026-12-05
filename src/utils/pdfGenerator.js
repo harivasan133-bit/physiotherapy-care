@@ -5,7 +5,7 @@ import { writeAuditLog } from '../firebase/firestore.js';
 import { isAdminRole, isClinicalRole, ROLES } from '../firebase/collections.js';
 
 function addHospitalHeader(doc, title, subtitle, settings) {
-  const deptName = settings?.departmentName || 'Psychotherapy Department';
+  const deptName = settings?.departmentName || 'Physiotherapy Care Department';
   const contactLine = [settings?.contactPhone, settings?.contactEmail].filter(Boolean).join(' · ');
 
   doc.setFillColor(15, 23, 42); // Navy Slate

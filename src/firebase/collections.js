@@ -23,6 +23,9 @@ export const COLLECTIONS = {
   NOTIFICATIONS: 'notifications',
   AUDIT_LOGS: 'auditLogs',
   DEPARTMENT_SETTINGS: 'departmentSettings',
+  THERAPIST_VIDEOS: 'therapistVideos',
+  PATIENT_VIDEO_ASSIGNMENTS: 'patientVideoAssignments',
+  PATIENT_VIDEO_TRACKING: 'patientVideoTracking',
 };
 
 export const ROLES = {
@@ -89,6 +92,7 @@ export function hasModuleAccess(role, moduleKey) {
     groupTherapy: [ROLES.DEPARTMENT_HEAD, ...CLINICAL_ROLES],
     billing: [ROLES.DEPARTMENT_HEAD, ROLES.STAFF, ROLES.RECEPTIONIST, ROLES.BILLING_STAFF],
     documents: [ROLES.DEPARTMENT_HEAD, ROLES.STAFF, ROLES.RECEPTIONIST, ...CLINICAL_ROLES, ROLES.BILLING_STAFF],
+    videos: [ROLES.DEPARTMENT_HEAD, ROLES.STAFF, ...CLINICAL_ROLES, ROLES.RECEPTIONIST],
     reports: [ROLES.DEPARTMENT_HEAD, ROLES.BILLING_STAFF],
     auditLogs: [ROLES.DEPARTMENT_HEAD],
     settings: [],
